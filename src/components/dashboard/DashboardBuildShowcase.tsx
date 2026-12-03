@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   BookOpen,
   Check,
@@ -22,6 +22,7 @@ import type {
   StudentCareerProfile,
   WeeklyTimeBudget,
 } from '../../types/careerSimulation';
+import {handleTabListKeyDown} from '../../utils/a11y';
 
 interface DashboardBuildShowcaseProps {
   activeCareerId: PerspectiveId;
@@ -61,6 +62,14 @@ export function DashboardBuildShowcase({
   const [careerTab, setCareerTab] = useState<PerspectiveId>(activeCareerId);
   const [activeGuideTab, setActiveGuideTab] = useState<GuideTab>('weekly');
   const [copiedTemplate, setCopiedTemplate] = useState(false);
+  const careerTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const guideTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const careerTabIds: readonly PerspectiveId[] = [
+    'systems-engineer',
+    'product-designer',
+    'data-analyst',
+  ];
+  const guideTabIds: readonly GuideTab[] = ['weekly', 'docs', 'readme', 'portfolio'];
 
   useEffect(() => {
     setCareerTab(activeCareerId);
@@ -148,11 +157,26 @@ export function DashboardBuildShowcase({
             return (
               <button
                 key={role.id}
+                ref={(el) => {
+                  careerTabRefs.current[role.id] = el;
+                }}
+                id={`showcase-career-tab-${role.id}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="showcase-career-panel"
+                tabIndex={active ? 0 : -1}
                 onClick={() => setCareerTab(role.id)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                onKeyDown={(e) =>
+                  handleTabListKeyDown(
+                    e,
+                    careerTabIds,
+                    careerTab,
+                    setCareerTab,
+                    careerTabRefs.current
+                  )
+                }
+                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-blue-600/90 text-white'
                     : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -169,6 +193,13 @@ export function DashboardBuildShowcase({
         </p>
       </div>
 
+      {/* Career Projects & Active Workspace Panel */}
+      <div
+        role="tabpanel"
+        id="showcase-career-panel"
+        aria-labelledby={`showcase-career-tab-${careerTab}`}
+        className="space-y-6"
+      >
       {/* Project Recommendations Selector Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {roleProjects.map((project) => {
@@ -178,8 +209,9 @@ export function DashboardBuildShowcase({
             <button
               key={project.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onSelectProject(careerTab, project.id)}
-              className={`glass-surface flex flex-col justify-between rounded-2xl border p-5 text-left transition-colors cursor-pointer ${
+              className={`glass-surface flex flex-col justify-between rounded-2xl border p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                 isSelected
                   ? 'border-blue-400/70 bg-blue-950/20'
                   : 'border-slate-800/90 hover:border-slate-700'
@@ -245,7 +277,14 @@ export function DashboardBuildShowcase({
                 {milestonePct}% ({completedMilestoneCount}/{totalMilestoneCount})
               </span>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-900">
+            <div
+              role="progressbar"
+              aria-label="Build milestone progress"
+              aria-valuenow={milestonePct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="mt-2 h-2 overflow-hidden rounded-full bg-slate-900"
+            >
               <div
                 className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-300"
                 style={{width: `${milestonePct}%`}}
@@ -318,7 +357,7 @@ export function DashboardBuildShowcase({
                   role="checkbox"
                   aria-checked={checked}
                   onClick={() => onToggleProjectStep(milestone.id)}
-                  className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                  className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                     checked
                       ? 'border-cyan-500/45 bg-cyan-950/15'
                       : 'border-slate-800/90 bg-slate-950/60 hover:border-blue-500/40'
@@ -327,7 +366,7 @@ export function DashboardBuildShowcase({
                   {checked ? (
                     <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
                   ) : (
-                    <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                    <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -376,11 +415,26 @@ export function DashboardBuildShowcase({
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    guideTabRefs.current[tab.id] = el;
+                  }}
+                  id={`showcase-guide-tab-${tab.id}`}
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  aria-controls={`showcase-guide-panel-${tab.id}`}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => setActiveGuideTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  onKeyDown={(e) =>
+                    handleTabListKeyDown(
+                      e,
+                      guideTabIds,
+                      activeGuideTab,
+                      setActiveGuideTab,
+                      guideTabRefs.current
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-blue-600/90 text-white'
                       : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -395,7 +449,13 @@ export function DashboardBuildShowcase({
 
           {/* Tab 1: Suggested Weekly Implementation Plan */}
           {activeGuideTab === 'weekly' && (
-            <div className="space-y-4">
+            <div
+              role="tabpanel"
+              id="showcase-guide-panel-weekly"
+              aria-labelledby="showcase-guide-tab-weekly"
+              tabIndex={0}
+              className="space-y-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
               <p className="text-xs leading-relaxed text-cyan-200">
                 {getPaceHint(profile.weeklyHours)}
               </p>
@@ -412,7 +472,7 @@ export function DashboardBuildShowcase({
                     <ul className="space-y-1.5 text-xs text-slate-300">
                       {week.tasks.map((task) => (
                         <li key={task} className="flex gap-2">
-                          <span className="text-cyan-400">·</span>
+                          <span className="text-cyan-400" aria-hidden="true">·</span>
                           <span>{task}</span>
                         </li>
                       ))}
@@ -425,7 +485,13 @@ export function DashboardBuildShowcase({
 
           {/* Tab 2: Final Project Documentation Checklist */}
           {activeGuideTab === 'docs' && (
-            <div className="space-y-2.5">
+            <div
+              role="tabpanel"
+              id="showcase-guide-panel-docs"
+              aria-labelledby="showcase-guide-tab-docs"
+              tabIndex={0}
+              className="space-y-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
               {selectedProject.documentationChecklist.map((doc) => {
                 const checked = Boolean(completedProjectDocs[doc.id]);
                 return (
@@ -435,7 +501,7 @@ export function DashboardBuildShowcase({
                     role="checkbox"
                     aria-checked={checked}
                     onClick={() => onToggleProjectDoc(doc.id)}
-                    className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                       checked
                         ? 'border-cyan-500/45 bg-cyan-950/15'
                         : 'border-slate-800/90 bg-slate-950/60 hover:border-blue-500/40'
@@ -444,7 +510,7 @@ export function DashboardBuildShowcase({
                     {checked ? (
                       <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
                     ) : (
-                      <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                      <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                     )}
                     <div>
                       <p className="text-sm font-semibold text-white">{doc.label}</p>
@@ -458,7 +524,13 @@ export function DashboardBuildShowcase({
 
           {/* Tab 3: GitHub README Guidance */}
           {activeGuideTab === 'readme' && (
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div
+              role="tabpanel"
+              id="showcase-guide-panel-readme"
+              aria-labelledby="showcase-guide-tab-readme"
+              tabIndex={0}
+              className="grid grid-cols-1 gap-5 lg:grid-cols-12 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
               <div className="space-y-3 lg:col-span-5">
                 <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-blue-300 uppercase">
                   <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -487,7 +559,7 @@ export function DashboardBuildShowcase({
                   <button
                     type="button"
                     onClick={() => void handleCopyTemplate()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-blue-400/60 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-blue-400/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
                   >
                     {copiedTemplate ? (
                       <>
@@ -501,6 +573,9 @@ export function DashboardBuildShowcase({
                       </>
                     )}
                   </button>
+                  <span className="sr-only" role="status" aria-live="polite">
+                    {copiedTemplate ? 'Markdown README starter copied to clipboard.' : ''}
+                  </span>
                 </div>
                 <pre className="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-[#040713] p-4 font-mono text-[11px] leading-relaxed text-slate-200 whitespace-pre-wrap">
                   {selectedProject.githubReadmeGuide.starterTemplate}
@@ -511,7 +586,13 @@ export function DashboardBuildShowcase({
 
           {/* Tab 4: Portfolio Presentation Guidance */}
           {activeGuideTab === 'portfolio' && (
-            <div className="space-y-4">
+            <div
+              role="tabpanel"
+              id="showcase-guide-panel-portfolio"
+              aria-labelledby="showcase-guide-tab-portfolio"
+              tabIndex={0}
+              className="space-y-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
               <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-4">
                 <p className="font-mono text-[10px] font-semibold tracking-wider text-cyan-300 uppercase">
                   90-Second Portfolio Pitch Structure
@@ -529,7 +610,7 @@ export function DashboardBuildShowcase({
                   <ul className="space-y-1.5 text-xs text-slate-200">
                     {selectedProject.portfolioPresentationGuide.whatReviewersLookFor.map((item) => (
                       <li key={item} className="flex gap-2">
-                        <span className="text-cyan-400">·</span>
+                        <span className="text-cyan-400" aria-hidden="true">·</span>
                         <span>{item}</span>
                       </li>
                     ))}
@@ -543,7 +624,7 @@ export function DashboardBuildShowcase({
                   <ul className="space-y-1.5 text-xs text-slate-200">
                     {selectedProject.portfolioPresentationGuide.commonPitfalls.map((item) => (
                       <li key={item} className="flex gap-2">
-                        <span className="text-amber-400">·</span>
+                        <span className="text-amber-400" aria-hidden="true">·</span>
                         <span>{item}</span>
                       </li>
                     ))}
@@ -553,6 +634,7 @@ export function DashboardBuildShowcase({
             </div>
           )}
         </div>
+      </div>
       </div>
     </section>
   );

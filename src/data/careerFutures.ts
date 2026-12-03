@@ -57,7 +57,7 @@ export const CAREER_FUTURES: CareerFutureOption[] = [
     selectionTitle: 'Systems Engineer future selected',
     selectionDescription:
       'Simulate this possible pathway to inspect required skills, likely skill gaps, portfolio projects, opportunities, and an estimated roadmap from where you are today.',
-    image: '/src/assets/images/perspective_systems_engineer_1796205389611.jpg',
+    image: '/src/assets/images/perspective_systems_engineer_1796205389611.webp',
     imageAlt:
       'Futuristic cobalt blue architectural doorway representing a Systems Engineer career pathway',
   },
@@ -95,7 +95,7 @@ export const CAREER_FUTURES: CareerFutureOption[] = [
     selectionTitle: 'Product Designer future selected',
     selectionDescription:
       'Simulate this possible pathway to explore skill gaps, case-study project ideas, design opportunities, and an estimated roadmap tailored to your starting point.',
-    image: '/src/assets/images/perspective_product_designer_1796205392554.jpg',
+    image: '/src/assets/images/perspective_product_designer_1796205392554.webp',
     imageAlt:
       'Illuminated violet purple architectural doorway representing a Product Designer career pathway',
   },
@@ -133,7 +133,7 @@ export const CAREER_FUTURES: CareerFutureOption[] = [
     selectionTitle: 'Data Analyst future selected',
     selectionDescription:
       'Simulate this possible pathway to examine required analytical skills, skill gaps, dataset project ideas, competitions, and an estimated roadmap.',
-    image: '/src/assets/images/perspective_data_analyst_1796205390811.jpg',
+    image: '/src/assets/images/perspective_data_analyst_1796205390811.webp',
     imageAlt:
       'Luminous cyan architectural doorway representing a Data Analyst career pathway',
   },

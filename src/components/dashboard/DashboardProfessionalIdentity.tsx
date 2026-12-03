@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {
   Award,
   Check,
@@ -25,6 +25,8 @@ import type {
   ProfessionalIdentityState,
   StudentCareerProfile,
 } from '../../types/careerSimulation';
+import {handleTabListKeyDown} from '../../utils/a11y';
+import {getNormalizedProfileTokens} from '../../utils/profileUtils';
 
 interface DashboardProfessionalIdentityProps {
   activeCareerId: PerspectiveId;
@@ -39,18 +41,6 @@ interface DashboardProfessionalIdentityProps {
 
 type IdentityTab = 'profile' | 'resume' | 'linkedin' | 'interview';
 
-function parseProfileSkills(profile: StudentCareerProfile): string[] {
-  return Array.from(
-    new Set([
-      ...profile.skills,
-      ...profile.customSkillsText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ])
-  );
-}
-
 export function DashboardProfessionalIdentity({
   activeCareerId,
   profile,
@@ -60,6 +50,8 @@ export function DashboardProfessionalIdentity({
   onAskMentor,
 }: DashboardProfessionalIdentityProps) {
   const [activeTab, setActiveTab] = useState<IdentityTab>('profile');
+  const identityTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const identityTabIds: readonly IdentityTab[] = ['profile', 'resume', 'linkedin', 'interview'];
   const [strengthDraft, setStrengthDraft] = useState('');
   const [achievementDraft, setAchievementDraft] = useState('');
 
@@ -79,12 +71,21 @@ export function DashboardProfessionalIdentity({
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
   const [copiedResume, setCopiedResume] = useState(false);
 
+  // Inline validation errors
+  const [strengthError, setStrengthError] = useState<string | null>(null);
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const [achievementError, setAchievementError] = useState<string | null>(null);
+  const [experienceError, setExperienceError] = useState<string | null>(null);
+
   const samplePreset = SAMPLE_IDENTITY_PRESETS[activeCareerId];
   const linkedInSuggestions = LINKEDIN_SUGGESTIONS_BY_CAREER[activeCareerId];
   const interviewQuestions = INTERVIEW_PREP_QUESTIONS.filter(
     (q) => q.careerId === activeCareerId
   );
-  const profileSkills = parseProfileSkills(profile);
+  const profileSkills = getNormalizedProfileTokens(
+    profile.skills,
+    profile.customSkillsText
+  );
 
   const selectedBuildProjectId =
     selectedProjectIdByCareer[activeCareerId] ?? getDefaultProjectForCareer(activeCareerId).id;
@@ -163,7 +164,11 @@ export function DashboardProfessionalIdentity({
 
   const handleAddStrength = () => {
     const clean = strengthDraft.trim();
-    if (!clean) return;
+    if (!clean) {
+      setStrengthError('Enter a strength before clicking Add.');
+      return;
+    }
+    setStrengthError(null);
     onUpdateIdentity((prev) => ({
       ...prev,
       strengths: prev.strengths.includes(clean)
@@ -175,17 +180,27 @@ export function DashboardProfessionalIdentity({
 
   const handleAddAchievement = () => {
     const clean = achievementDraft.trim();
-    if (!clean) return;
+    if (!clean) {
+      setAchievementError('Enter an achievement before clicking Add.');
+      return;
+    }
+    setAchievementError(null);
     onUpdateIdentity((prev) => ({
       ...prev,
-      achievements: [...prev.achievements, clean],
+      achievements: prev.achievements.includes(clean)
+        ? prev.achievements
+        : [...prev.achievements, clean],
     }));
     setAchievementDraft('');
   };
 
   const handleAddProject = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!projTitle.trim()) return;
+    if (!projTitle.trim()) {
+      setProjectError('Project title is required.');
+      return;
+    }
+    setProjectError(null);
     onUpdateIdentity((prev) => ({
       ...prev,
       projects: [
@@ -208,7 +223,11 @@ export function DashboardProfessionalIdentity({
 
   const handleAddExperience = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!expTitle.trim()) return;
+    if (!expTitle.trim()) {
+      setExperienceError('Role title is required before adding an experience entry.');
+      return;
+    }
+    setExperienceError(null);
     onUpdateIdentity((prev) => ({
       ...prev,
       experienceEntries: [
@@ -321,11 +340,26 @@ export function DashboardProfessionalIdentity({
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                identityTabRefs.current[tab.id] = el;
+              }}
+              id={`identity-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`identity-panel-${tab.id}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              onKeyDown={(e) =>
+                handleTabListKeyDown(
+                  e,
+                  identityTabIds,
+                  activeTab,
+                  setActiveTab,
+                  identityTabRefs.current
+                )
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                 active
                   ? 'bg-blue-600/90 text-white'
                   : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -340,7 +374,13 @@ export function DashboardProfessionalIdentity({
 
       {/* TAB 1: HEADLINE, ABOUT-ME GENERATOR & STRENGTHS */}
       {activeTab === 'profile' && (
-        <div className="glass-surface rounded-2xl border border-purple-500/35 p-6 space-y-6">
+        <div
+          role="tabpanel"
+          id="identity-panel-profile"
+          aria-labelledby="identity-tab-profile"
+          tabIndex={0}
+          className="glass-surface rounded-2xl border border-purple-500/35 p-6 space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
             <p className="text-xs text-slate-300">
               Synced with your student profile:{' '}
@@ -374,7 +414,7 @@ export function DashboardProfessionalIdentity({
                 onUpdateIdentity((prev) => ({...prev, headline: e.target.value}))
               }
               placeholder={`Example (sample): ${samplePreset.headline}`}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950/75 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950/75 px-4 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-400/40"
             />
           </div>
 
@@ -390,7 +430,7 @@ export function DashboardProfessionalIdentity({
               <button
                 type="button"
                 onClick={handleGenerateAbout}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Generate About-Me Draft</span>
@@ -404,7 +444,7 @@ export function DashboardProfessionalIdentity({
                 onUpdateIdentity((prev) => ({...prev, aboutSummary: e.target.value}))
               }
               placeholder="Click 'Generate About-Me Draft' to assemble a clean summary from your real skills, interests, career goal, and projects—or write your own."
-              className="w-full rounded-xl border border-slate-800 bg-slate-950/75 p-4 text-sm leading-relaxed text-white placeholder:text-slate-500 focus:border-cyan-400/70 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950/75 p-4 text-sm leading-relaxed text-white placeholder:text-slate-400 focus:border-cyan-400/70 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
             />
           </div>
 
@@ -422,22 +462,31 @@ export function DashboardProfessionalIdentity({
             </div>
 
             <div className="space-y-2.5">
-              <p className="font-mono text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+              <label
+                htmlFor="identity-strength-draft"
+                className="block font-mono text-[11px] font-semibold tracking-wider text-slate-300 uppercase"
+              >
                 Personal Strengths
-              </p>
+              </label>
               <div className="flex gap-2">
                 <input
+                  id="identity-strength-draft"
                   type="text"
                   value={strengthDraft}
-                  onChange={(e) => setStrengthDraft(e.target.value)}
+                  onChange={(e) => {
+                    setStrengthError(null);
+                    setStrengthDraft(e.target.value);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       handleAddStrength();
                     }
                   }}
+                  aria-invalid={Boolean(strengthError)}
+                  aria-describedby={strengthError ? 'strength-input-error' : undefined}
                   placeholder="Add a strength (e.g., Calm debugging under pressure)"
-                  className="flex-1 rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                  className="flex-1 rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -445,9 +494,14 @@ export function DashboardProfessionalIdentity({
                   className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Add</span>
+                  <span>Add Strength</span>
                 </button>
               </div>
+              {strengthError && (
+                <p id="strength-input-error" role="alert" className="text-xs text-rose-300">
+                  {strengthError}
+                </p>
+              )}
               {identity.strengths.length > 0 && (
                 <ul className="space-y-1.5 text-xs text-slate-200">
                   {identity.strengths.map((s) => (
@@ -480,7 +534,13 @@ export function DashboardProfessionalIdentity({
 
       {/* TAB 2: RESUME CONTENT BUILDER + PROJECTS & ACHIEVEMENTS */}
       {activeTab === 'resume' && (
-        <div className="glass-surface rounded-2xl border border-blue-500/35 p-6 space-y-6">
+        <div
+          role="tabpanel"
+          id="identity-panel-resume"
+          aria-labelledby="identity-tab-resume"
+          tabIndex={0}
+          className="glass-surface rounded-2xl border border-blue-500/35 p-6 space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
             <p className="text-xs leading-relaxed text-slate-300">
               Build authentic resume content across Education, Skills, Projects, and Experience. Sample items are clearly labelled and should be replaced with your real work.
@@ -489,14 +549,14 @@ export function DashboardProfessionalIdentity({
               <button
                 type="button"
                 onClick={handleLoadSampleProjectAndAchievement}
-                className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20 cursor-pointer"
+                className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 cursor-pointer"
               >
                 Load Sample Layout
               </button>
               <button
                 type="button"
                 onClick={() => void handleCopyResumeDraft()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/50 bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-100 hover:bg-blue-500/25 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/50 bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-100 hover:bg-blue-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
               >
                 {copiedResume ? (
                   <>
@@ -510,6 +570,9 @@ export function DashboardProfessionalIdentity({
                   </>
                 )}
               </button>
+              <span className="sr-only" role="status" aria-live="polite">
+                {copiedResume ? 'Resume draft copied to clipboard.' : ''}
+              </span>
             </div>
           </div>
 
@@ -530,7 +593,7 @@ export function DashboardProfessionalIdentity({
                   onUpdateIdentity((prev) => ({...prev, educationDetails: e.target.value}))
                 }
                 placeholder={`Example (sample): ${samplePreset.educationExample}`}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950/75 p-3 text-xs leading-relaxed text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/75 p-3 text-xs leading-relaxed text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
             </div>
 
@@ -621,67 +684,95 @@ export function DashboardProfessionalIdentity({
             {/* Add Custom Project Form */}
             <form
               onSubmit={handleAddProject}
+              noValidate
               className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-800/90 bg-slate-950/50 p-4 sm:grid-cols-2"
             >
               <input
                 type="text"
                 value={projTitle}
-                onChange={(e) => setProjTitle(e.target.value)}
+                onChange={(e) => {
+                  setProjectError(null);
+                  setProjTitle(e.target.value);
+                }}
                 placeholder="Project title"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                aria-label="Project title"
+                aria-invalid={Boolean(projectError)}
+                aria-describedby={projectError ? 'project-input-error' : undefined}
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
               <input
                 type="text"
                 value={projScope}
                 onChange={(e) => setProjScope(e.target.value)}
                 placeholder="Scope (e.g., Course Project / 2-Person Hackathon)"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                aria-label="Project scope"
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
               <input
                 type="text"
                 value={projOutcome}
                 onChange={(e) => setProjOutcome(e.target.value)}
                 placeholder="Outcome / what you built or discovered"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none sm:col-span-2"
+                aria-label="Project outcome"
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none sm:col-span-2"
               />
               <input
                 type="text"
                 value={projTech}
                 onChange={(e) => setProjTech(e.target.value)}
                 placeholder="Tools / Technologies used"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                aria-label="Project tools and technologies"
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={!projTitle.trim()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Project Entry</span>
               </button>
+              {projectError && (
+                <p id="project-input-error" role="alert" className="text-xs text-rose-300 sm:col-span-2">
+                  {projectError}
+                </p>
+              )}
             </form>
 
             {/* Achievements */}
             <div className="space-y-2">
-              <p className="font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              <label
+                htmlFor="identity-achievement-draft"
+                className="block font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase"
+              >
                 Achievements, Hackathons & Coursework Highlights
-              </p>
+              </label>
               <div className="flex gap-2">
                 <input
+                  id="identity-achievement-draft"
                   type="text"
                   value={achievementDraft}
-                  onChange={(e) => setAchievementDraft(e.target.value)}
+                  onChange={(e) => {
+                    setAchievementError(null);
+                    setAchievementDraft(e.target.value);
+                  }}
+                  aria-invalid={Boolean(achievementError)}
+                  aria-describedby={achievementError ? 'achievement-input-error' : undefined}
                   placeholder="Add an authentic achievement (e.g., Completed 48-hr Campus Civic Hackathon)"
-                  className="flex-1 rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                  className="flex-1 rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddAchievement}
                   className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:text-white cursor-pointer"
                 >
-                  Add
+                  Add Achievement
                 </button>
               </div>
+              {achievementError && (
+                <p id="achievement-input-error" role="alert" className="text-xs text-rose-300">
+                  {achievementError}
+                </p>
+              )}
               {identity.achievements.length > 0 && (
                 <ul className="space-y-1.5 text-xs text-slate-200">
                   {identity.achievements.map((ach) => (
@@ -731,8 +822,8 @@ export function DashboardProfessionalIdentity({
                     {exp.title} — {exp.organization}
                   </p>
                   <p className="font-mono text-[11px] text-slate-400">{exp.timeframe}</p>
-                  {exp.bullets.map((b) => (
-                    <p key={b} className="mt-1 text-xs text-slate-200">
+                  {exp.bullets.map((b, idx) => (
+                    <p key={`${exp.id}-bullet-${idx}`} className="mt-1 text-xs text-slate-200">
                       · {b}
                     </p>
                   ))}
@@ -757,44 +848,58 @@ export function DashboardProfessionalIdentity({
 
             <form
               onSubmit={handleAddExperience}
+              noValidate
               className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-800/90 bg-slate-950/50 p-4 sm:grid-cols-3"
             >
               <input
                 type="text"
                 value={expTitle}
-                onChange={(e) => setExpTitle(e.target.value)}
+                onChange={(e) => {
+                  setExperienceError(null);
+                  setExpTitle(e.target.value);
+                }}
                 placeholder="Role (e.g., Peer Tutor)"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                aria-label="Experience role title"
+                aria-invalid={Boolean(experienceError)}
+                aria-describedby={experienceError ? 'experience-input-error' : undefined}
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
               <input
                 type="text"
                 value={expOrg}
                 onChange={(e) => setExpOrg(e.target.value)}
                 placeholder="Club / Lab / Employer"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                aria-label="Experience organization"
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
               <input
                 type="text"
                 value={expTime}
                 onChange={(e) => setExpTime(e.target.value)}
                 placeholder="Timeframe (e.g., Fall 2025)"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+                aria-label="Experience timeframe"
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none"
               />
               <input
                 type="text"
                 value={expBullet}
                 onChange={(e) => setExpBullet(e.target.value)}
                 placeholder="Concrete contribution or responsibility"
-                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none sm:col-span-2"
+                aria-label="Experience contribution"
+                className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none sm:col-span-2"
               />
               <button
                 type="submit"
-                disabled={!expTitle.trim()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:border-blue-400/50 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:border-blue-400/50 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Experience</span>
               </button>
+              {experienceError && (
+                <p id="experience-input-error" role="alert" className="text-xs text-rose-300 sm:col-span-3">
+                  {experienceError}
+                </p>
+              )}
             </form>
           </div>
         </div>
@@ -802,7 +907,13 @@ export function DashboardProfessionalIdentity({
 
       {/* TAB 3: LINKEDIN PROFILE IMPROVEMENT SUGGESTIONS */}
       {activeTab === 'linkedin' && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div
+          role="tabpanel"
+          id="identity-panel-linkedin"
+          aria-labelledby="identity-tab-linkedin"
+          tabIndex={0}
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
           {linkedInSuggestions.map((item) => (
             <div
               key={item.section}
@@ -827,9 +938,16 @@ export function DashboardProfessionalIdentity({
 
       {/* TAB 4: ROLE-SPECIFIC INTERVIEW PREPARATION */}
       {activeTab === 'interview' && (
-        <div className="space-y-4">
+        <div
+          role="tabpanel"
+          id="identity-panel-interview"
+          aria-labelledby="identity-tab-interview"
+          tabIndex={0}
+          className="space-y-4 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
           {interviewQuestions.map((q) => {
             const isOpen = openQuestionId === q.id;
+            const guideId = `interview-guide-${q.id}`;
             return (
               <div
                 key={q.id}
@@ -847,8 +965,10 @@ export function DashboardProfessionalIdentity({
 
                   <button
                     type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={guideId}
                     onClick={() => setOpenQuestionId(isOpen ? null : q.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-blue-400/50 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-blue-400/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
                   >
                     <span>{isOpen ? 'Hide Feedback Guide' : 'View Feedback Guide'}</span>
                     {isOpen ? (
@@ -860,7 +980,10 @@ export function DashboardProfessionalIdentity({
                 </div>
 
                 {isOpen && (
-                  <div className="grid grid-cols-1 gap-4 border-t border-slate-800/80 pt-4 md:grid-cols-2">
+                  <div
+                    id={guideId}
+                    className="grid grid-cols-1 gap-4 border-t border-slate-800/80 pt-4 md:grid-cols-2"
+                  >
                     <div className="space-y-1.5">
                       <p className="font-mono text-[10px] font-semibold text-cyan-300 uppercase">
                         What Strong Answers Demonstrate
@@ -868,7 +991,7 @@ export function DashboardProfessionalIdentity({
                       <ul className="space-y-1.5 text-xs text-slate-200">
                         {q.whatStrongAnswersCover.map((point) => (
                           <li key={point} className="flex gap-2">
-                            <span className="text-cyan-400">·</span>
+                            <span className="text-cyan-400" aria-hidden="true">·</span>
                             <span>{point}</span>
                           </li>
                         ))}
@@ -881,7 +1004,7 @@ export function DashboardProfessionalIdentity({
                       <ul className="space-y-1.5 text-xs text-slate-300">
                         {q.pitfallsToAvoid.map((pitfall) => (
                           <li key={pitfall} className="flex gap-2">
-                            <span className="text-amber-400">·</span>
+                            <span className="text-amber-400" aria-hidden="true">·</span>
                             <span>{pitfall}</span>
                           </li>
                         ))}
@@ -898,7 +1021,7 @@ export function DashboardProfessionalIdentity({
                         `Coach me on answering this ${samplePreset.roleTitle} interview question honestly using my current profile and projects: "${q.question}"`
                       )
                     }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-300 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded text-xs font-semibold text-blue-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
                   >
                     <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Practice This Question with AI Mentor</span>

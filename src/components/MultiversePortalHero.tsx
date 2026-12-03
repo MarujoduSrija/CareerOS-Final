@@ -8,7 +8,7 @@ interface MultiversePortalHeroProps {
   onExploreRealities: () => void;
 }
 
-const CENTERED_PORTAL_IMAGE = '/src/assets/images/centered_multiverse_portal_1796206238930.jpg';
+const CENTERED_PORTAL_IMAGE = '/src/assets/images/centered_multiverse_portal_1796206238930.webp';
 
 function LensMicroGlyph({type}: {type: 'blue' | 'purple' | 'cyan'}) {
   if (type === 'blue') {
@@ -263,6 +263,7 @@ export function MultiversePortalHero({
             alt="Colossal glowing dimensional multiverse portal centered in dark space with three luminous parallel doorways emerging from atmospheric fog"
             fallbackTitle="The Multiverse Portal"
             accent="cyan"
+            priority
             className="h-full w-full object-cover object-[50%_44%] opacity-90"
           />
         </motion.div>
@@ -443,7 +444,8 @@ export function MultiversePortalHero({
 
           {/* Enormous Futuristic Title */}
           <h1
-            className="mt-2.5 font-display font-bold tracking-tight text-white drop-shadow-[0_6px_42px_rgba(2,6,23,0.98)]"
+            tabIndex={-1}
+            className="mt-2.5 font-display font-bold tracking-tight text-white drop-shadow-[0_6px_42px_rgba(2,6,23,0.98)] focus:outline-none"
             style={{
               fontSize: 'clamp(3.25rem, 7.6vw, 6.25rem)',
               lineHeight: 0.94,

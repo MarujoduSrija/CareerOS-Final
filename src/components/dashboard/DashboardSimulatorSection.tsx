@@ -68,7 +68,7 @@ export function DashboardSimulatorSection({
         <button
           type="button"
           onClick={() => onLaunchFullSimulator(activeCareerId)}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-5 py-2.5 text-xs font-bold tracking-wide text-white shadow-[0_0_28px_-4px_rgba(37,99,235,0.75)] transition-all hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-700 px-5 py-2.5 text-xs font-bold tracking-wide text-white shadow-[0_0_28px_-4px_rgba(37,99,235,0.75)] transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Play className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Open Full Simulator</span>
@@ -189,7 +189,7 @@ export function DashboardSimulatorSection({
                     [activeCareerId]: option.id,
                   }))
                 }
-                className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                className={`rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                   isChosen
                     ? `${activeAccent.border} ${activeAccent.surfaceTint} text-white`
                     : 'border-slate-800/90 bg-slate-950/60 text-slate-300 hover:border-slate-600 hover:text-white'
@@ -272,18 +272,19 @@ export function DashboardSimulatorSection({
           </div>
 
           <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+            <caption className="sr-only">Side-by-side comparison of your simulated career futures</caption>
             <thead>
               <tr className="border-b border-slate-800/80">
-                <th className="py-2.5 pr-4 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                <th scope="col" className="py-2.5 pr-4 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                   Career Future
                 </th>
-                <th className="px-4 py-2.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                <th scope="col" className="px-4 py-2.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                   Primary Skill Gap
                 </th>
-                <th className="px-4 py-2.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                <th scope="col" className="px-4 py-2.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                   Starter Project
                 </th>
-                <th className="px-4 py-2.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                <th scope="col" className="px-4 py-2.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                   Next Best Action
                 </th>
               </tr>
@@ -291,9 +292,9 @@ export function DashboardSimulatorSection({
             <tbody className="divide-y divide-slate-800/70">
               {simulatedList.map(({future, simulation}) => (
                 <tr key={future.id} className="align-top">
-                  <td className="py-3 pr-4 font-display font-bold text-white">
+                  <th scope="row" className="py-3 pr-4 font-display font-bold text-white text-left">
                     {future.role}
-                  </td>
+                  </th>
                   <td className="px-4 py-3 text-slate-200">
                     {simulation.comparisonSummary.skillGap}
                   </td>

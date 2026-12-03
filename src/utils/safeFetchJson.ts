@@ -48,22 +48,28 @@ function tryParseJsonPayload(text: string): unknown | undefined {
       if (parsedChunks.length > 0) {
         const merged: Record<string, unknown> = {};
         let combinedReply = '';
+        let sawIncrementalChunk = false;
         for (const chunk of parsedChunks) {
+          const prevReply = combinedReply;
           Object.assign(merged, chunk);
-          const piece =
-            typeof chunk.reply === 'string'
-              ? chunk.reply
-              : typeof chunk.delta === 'string'
-                ? chunk.delta
-                : typeof chunk.text === 'string'
-                  ? chunk.text
-                  : '';
-          if (piece) {
+          if (typeof chunk.delta === 'string' && chunk.delta) {
+            sawIncrementalChunk = true;
+            combinedReply = `${prevReply}${chunk.delta}`;
+          } else if (
+            typeof chunk.text === 'string' &&
+            typeof chunk.reply !== 'string' &&
+            chunk.text
+          ) {
+            sawIncrementalChunk = true;
+            combinedReply = `${prevReply}${chunk.text}`;
+          } else if (typeof chunk.reply === 'string' && chunk.reply) {
             combinedReply =
-              parsedChunks.length === 1 ? piece : `${combinedReply}${piece}`;
+              sawIncrementalChunk && prevReply && chunk.reply.startsWith(prevReply)
+                ? chunk.reply
+                : `${prevReply}${chunk.reply}`;
           }
         }
-        if (combinedReply && typeof merged.reply !== 'string') {
+        if (combinedReply) {
           merged.reply = combinedReply;
         }
         return merged;

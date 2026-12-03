@@ -1,8 +1,7 @@
-import {useMemo, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {
   Bookmark,
   BookOpen,
-  Briefcase,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -22,6 +21,7 @@ import type {
   SimulatedCareerFuture,
   StudentCareerProfile,
 } from '../../types/careerSimulation';
+import {handleTabListKeyDown} from '../../utils/a11y';
 
 export interface DashboardLearningHubProps {
   activeCareerId: PerspectiveId;
@@ -58,6 +58,13 @@ const OPPORTUNITY_CATEGORIES: Array<'All' | OpportunityCategory> = [
   'Entry-Level Job Prep',
 ];
 
+function toFilterDomId(prefix: string, value: string): string {
+  return `${prefix}-${value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`;
+}
+
 function parseStudentSkills(profile: StudentCareerProfile): string[] {
   return Array.from(
     new Set([
@@ -89,6 +96,7 @@ export function DashboardLearningHub({
   const [learningTypeFilter, setLearningTypeFilter] = useState<'All' | LearningResourceType>('All');
   const [learningRoleFilter, setLearningRoleFilter] = useState<'all' | PerspectiveId>('all');
   const [expandedStudyId, setExpandedStudyId] = useState<string | null>(LEARNING_HUB_ITEMS[0].id);
+  const learningTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const filteredLearning = useMemo(() => {
     return LEARNING_HUB_ITEMS.filter((item) => {
@@ -142,11 +150,26 @@ export function DashboardLearningHub({
             return (
               <button
                 key={type}
+                ref={(el) => {
+                  learningTabRefs.current[type] = el;
+                }}
+                id={toFilterDomId('learning-tab', type)}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="learning-hub-panel"
+                tabIndex={active ? 0 : -1}
                 onClick={() => setLearningTypeFilter(type)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                onKeyDown={(e) =>
+                  handleTabListKeyDown(
+                    e,
+                    LEARNING_TYPES,
+                    learningTypeFilter,
+                    setLearningTypeFilter,
+                    learningTabRefs.current
+                  )
+                }
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-blue-600/90 text-white'
                     : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -158,7 +181,11 @@ export function DashboardLearningHub({
           })}
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-1 self-start">
+        <div
+          role="group"
+          aria-label="Filter learning modules by career role"
+          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-1 self-start"
+        >
           {(
             [
               {id: 'all', label: 'All Roles'},
@@ -170,8 +197,9 @@ export function DashboardLearningHub({
             <button
               key={role.id}
               type="button"
+              aria-pressed={learningRoleFilter === role.id}
               onClick={() => setLearningRoleFilter(role.id)}
-              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                 learningRoleFilter === role.id
                   ? 'bg-slate-800 text-cyan-300'
                   : 'text-slate-400 hover:text-white'
@@ -184,117 +212,126 @@ export function DashboardLearningHub({
       </div>
 
       {/* Learning Cards Grid */}
-      {filteredLearning.length === 0 ? (
-        <div className="glass-surface rounded-2xl border border-slate-800/90 p-8 text-center">
-          <p className="text-sm font-medium text-slate-200">
-            No learning modules matched this category and role filter.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setLearningTypeFilter('All');
-              setLearningRoleFilter('all');
-            }}
-            className="mt-3 rounded-xl border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-xs font-semibold text-blue-100 hover:bg-blue-500/25 cursor-pointer"
-          >
-            Reset Learning Filters
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filteredLearning.map((item) => {
-            const isCompleted = Boolean(completedLearningIds[item.id]);
-            const isExpanded = expandedStudyId === item.id;
-            const isActiveRole = item.careerId === activeCareerId;
+      <div
+        role="tabpanel"
+        id="learning-hub-panel"
+        aria-labelledby={toFilterDomId('learning-tab', learningTypeFilter)}
+      >
+        {filteredLearning.length === 0 ? (
+          <div className="glass-surface rounded-2xl border border-slate-800/90 p-8 text-center">
+            <p className="text-sm font-medium text-slate-200">
+              No learning modules matched this category and role filter.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setLearningTypeFilter('All');
+                setLearningRoleFilter('all');
+              }}
+              className="mt-3 rounded-xl border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-xs font-semibold text-blue-100 hover:bg-blue-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
+            >
+              Reset Learning Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {filteredLearning.map((item) => {
+              const isCompleted = Boolean(completedLearningIds[item.id]);
+              const isExpanded = expandedStudyId === item.id;
+              const isActiveRole = item.careerId === activeCareerId;
+              const guideId = `study-guide-${item.id}`;
 
-            return (
-              <article
-                key={item.id}
-                className={`glass-surface flex flex-col justify-between rounded-2xl border p-5 transition-colors ${
-                  isCompleted
-                    ? 'border-cyan-500/45 bg-cyan-950/10'
-                    : isActiveRole
-                      ? 'border-blue-500/35'
-                      : 'border-slate-800/90'
-                }`}
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-                    <span className="text-blue-300 font-semibold">
-                      {item.type} · {item.roleLabel}
-                    </span>
-                    <span className="tabular-nums">
-                      {item.level} · {item.estimatedHours}
-                    </span>
+              return (
+                <article
+                  key={item.id}
+                  className={`glass-surface flex flex-col justify-between rounded-2xl border p-5 transition-colors ${
+                    isCompleted
+                      ? 'border-cyan-500/45 bg-cyan-950/10'
+                      : isActiveRole
+                        ? 'border-blue-500/35'
+                        : 'border-slate-800/90'
+                  }`}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+                      <span className="text-blue-300 font-semibold">
+                        {item.type} · {item.roleLabel}
+                      </span>
+                      <span className="tabular-nums">
+                        {item.level} · {item.estimatedHours}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2 font-display text-lg font-bold text-white">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                      {item.summary}
+                    </p>
+
+                    <p className="mt-3 text-[11px] text-slate-400">
+                      <span className="font-semibold text-slate-200">Skills: </span>
+                      {item.skillsCovered.join(' · ')}
+                    </p>
+
+                    {isExpanded && (
+                      <div id={guideId} className="mt-4 border-t border-slate-800/80 pt-3">
+                        <p className="font-mono text-[10px] font-semibold tracking-wider text-cyan-300 uppercase">
+                          Study Plan & Action Steps
+                        </p>
+                        <ol className="mt-2 space-y-1.5 text-xs text-slate-200">
+                          {item.studySteps.map((step, idx) => (
+                            <li key={step} className="flex gap-2">
+                              <span className="font-mono text-blue-400 tabular-nums">
+                                0{idx + 1}.
+                              </span>
+                              <span>{step}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
                   </div>
 
-                  <h3 className="mt-2 font-display text-lg font-bold text-white">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                    {item.summary}
-                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3.5">
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      aria-controls={guideId}
+                      onClick={() =>
+                        setExpandedStudyId((prev) => (prev === item.id ? null : item.id))
+                      }
+                      className="inline-flex items-center gap-1.5 rounded text-xs font-semibold text-blue-300 hover:text-blue-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isExpanded ? 'Hide Study Guide' : 'Open Study Guide'}</span>
+                      {isExpanded ? (
+                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </button>
 
-                  <p className="mt-3 text-[11px] text-slate-400">
-                    <span className="font-semibold text-slate-200">Skills: </span>
-                    {item.skillsCovered.join(' · ')}
-                  </p>
-
-                  {isExpanded && (
-                    <div className="mt-4 border-t border-slate-800/80 pt-3">
-                      <p className="font-mono text-[10px] font-semibold tracking-wider text-cyan-300 uppercase">
-                        Study Plan & Action Steps
-                      </p>
-                      <ol className="mt-2 space-y-1.5 text-xs text-slate-200">
-                        {item.studySteps.map((step, idx) => (
-                          <li key={step} className="flex gap-2">
-                            <span className="font-mono text-blue-400 tabular-nums">
-                              0{idx + 1}.
-                            </span>
-                            <span>{step}</span>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedStudyId((prev) => (prev === item.id ? null : item.id))
-                    }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-300 hover:text-blue-200 cursor-pointer"
-                  >
-                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isExpanded ? 'Hide Study Guide' : 'Open Study Guide'}</span>
-                    {isExpanded ? (
-                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleLearningComplete(item.id)}
-                    aria-pressed={isCompleted}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isCompleted
-                        ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200'
-                        : 'border-slate-700/80 bg-slate-900/70 text-slate-200 hover:border-blue-400/50 hover:text-white'
-                    }`}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isCompleted ? 'Completed' : 'Mark Complete'}</span>
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                    <button
+                      type="button"
+                      onClick={() => onToggleLearningComplete(item.id)}
+                      aria-pressed={isCompleted}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
+                        isCompleted
+                          ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200'
+                          : 'border-slate-700/80 bg-slate-900/70 text-slate-200 hover:border-blue-400/50 hover:text-white'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isCompleted ? 'Completed' : 'Mark Complete'}</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -312,6 +349,7 @@ export function DashboardOpportunityHub({
   const [oppCategoryFilter, setOppCategoryFilter] = useState<'All' | OpportunityCategory>('All');
   const [oppRoleFilter, setOppRoleFilter] = useState<'all' | PerspectiveId>(activeCareerId);
   const [onlySaved, setOnlySaved] = useState(false);
+  const oppTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const studentSkills = useMemo(() => parseStudentSkills(profile), [profile]);
 
@@ -400,11 +438,26 @@ export function DashboardOpportunityHub({
             return (
               <button
                 key={category}
+                ref={(el) => {
+                  oppTabRefs.current[category] = el;
+                }}
+                id={toFilterDomId('opportunity-tab', category)}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="opportunity-hub-panel"
+                tabIndex={active ? 0 : -1}
                 onClick={() => setOppCategoryFilter(category)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                onKeyDown={(e) =>
+                  handleTabListKeyDown(
+                    e,
+                    OPPORTUNITY_CATEGORIES,
+                    oppCategoryFilter,
+                    setOppCategoryFilter,
+                    oppTabRefs.current
+                  )
+                }
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-blue-600/90 text-white'
                     : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -417,7 +470,11 @@ export function DashboardOpportunityHub({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-1">
+          <div
+            role="group"
+            aria-label="Filter opportunities by career role"
+            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-1"
+          >
             {(
               [
                 {id: 'all', label: 'All Roles'},
@@ -429,8 +486,9 @@ export function DashboardOpportunityHub({
               <button
                 key={role.id}
                 type="button"
+                aria-pressed={oppRoleFilter === role.id}
                 onClick={() => setOppRoleFilter(role.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                   oppRoleFilter === role.id
                     ? 'bg-slate-800 text-cyan-300'
                     : 'text-slate-400 hover:text-white'
@@ -445,7 +503,7 @@ export function DashboardOpportunityHub({
             type="button"
             onClick={() => setOnlySaved((prev) => !prev)}
             aria-pressed={onlySaved}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
               onlySaved
                 ? 'border-blue-400/60 bg-blue-500/20 text-blue-100'
                 : 'border-slate-800/90 bg-slate-950/60 text-slate-300 hover:text-white'
@@ -458,6 +516,11 @@ export function DashboardOpportunityHub({
       </div>
 
       {/* Opportunity Track Cards */}
+      <div
+        role="tabpanel"
+        id="opportunity-hub-panel"
+        aria-labelledby={toFilterDomId('opportunity-tab', oppCategoryFilter)}
+      >
       {filteredOpportunities.length === 0 ? (
         <div className="glass-surface rounded-2xl border border-slate-800/90 p-8 text-center">
           <p className="text-sm font-medium text-slate-200">
@@ -470,7 +533,7 @@ export function DashboardOpportunityHub({
               setOppRoleFilter('all');
               setOnlySaved(false);
             }}
-            className="mt-3 rounded-xl border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-xs font-semibold text-blue-100 hover:bg-blue-500/25 cursor-pointer"
+            className="mt-3 rounded-xl border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-xs font-semibold text-blue-100 hover:bg-blue-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
           >
             Reset Opportunity Filters
           </button>
@@ -554,7 +617,7 @@ export function DashboardOpportunityHub({
                               />
                             ) : (
                               <Square
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500"
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
                                 aria-hidden="true"
                               />
                             )}
@@ -619,6 +682,7 @@ export function DashboardOpportunityHub({
           })}
         </div>
       )}
+      </div>
 
       {/* Honest External Discovery Guidance Box */}
       <div className="flex items-start gap-3 rounded-2xl border border-slate-800/90 bg-slate-950/60 p-4 text-xs text-slate-300">

@@ -30,6 +30,12 @@ import type {
   StudentCareerProfile,
 } from '../types/careerSimulation';
 import {StudentProfileModal} from './StudentProfileModal';
+import {getAccessibleScrollBehavior} from '../utils/a11y';
+import {
+  buildProfileComparisonKey,
+  getNormalizedProfileTokens,
+  toApiProfilePayload,
+} from '../utils/profileUtils';
 import {safeFetchJson} from '../utils/safeFetchJson';
 import {DashboardAiMentor} from './dashboard/DashboardAiMentor';
 import {DashboardBuildShowcase} from './dashboard/DashboardBuildShowcase';
@@ -108,18 +114,6 @@ function getTimeGreeting(): string {
   return 'Good evening';
 }
 
-function parseTokens(items: string[], custom: string): string[] {
-  return Array.from(
-    new Set([
-      ...items,
-      ...custom
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
-    ])
-  );
-}
-
 export function StudentDashboardView({
   profile,
   hasConfirmedProfile,
@@ -160,34 +154,12 @@ export function StudentDashboardView({
   const [insightError, setInsightError] = useState<string | null>(null);
   const aiInsight = savedInsight;
 
-  const normalizedSkills = useMemo(
-    () => parseTokens(profile.skills, profile.customSkillsText),
-    [profile.skills, profile.customSkillsText]
-  );
   const normalizedInterests = useMemo(
-    () => parseTokens(profile.interests, profile.customInterestsText),
+    () => getNormalizedProfileTokens(profile.interests, profile.customInterestsText),
     [profile.interests, profile.customInterestsText]
   );
 
-  const currentProfileKey = useMemo(
-    () =>
-      JSON.stringify({
-        educationStage: profile.educationStage ?? 'Undergraduate',
-        level: profile.level,
-        skills: normalizedSkills,
-        interests: normalizedInterests,
-        careerGoal: profile.careerGoal.trim(),
-        weeklyHours: profile.weeklyHours,
-      }),
-    [
-      normalizedInterests,
-      normalizedSkills,
-      profile.careerGoal,
-      profile.educationStage,
-      profile.level,
-      profile.weeklyHours,
-    ]
-  );
+  const currentProfileKey = useMemo(() => buildProfileComparisonKey(profile), [profile]);
 
   const activeFuture =
     CAREER_FUTURES.find((f) => f.id === activeCareerId) ?? CAREER_FUTURES[0];
@@ -201,7 +173,19 @@ export function StudentDashboardView({
     );
   }, [activeCareerId, selectedProjectIdByCareer]);
 
+  const insightAbortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      insightAbortControllerRef.current?.abort();
+    };
+  }, []);
+
   const fetchDashboardInsight = useCallback(async () => {
+    insightAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    insightAbortControllerRef.current = controller;
+
     setInsightLoading(true);
     setInsightError(null);
 
@@ -211,21 +195,16 @@ export function StudentDashboardView({
         {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
+          signal: controller.signal,
           body: JSON.stringify({
-            profile: {
-              studentName: profile.studentName,
-              educationStage: profile.educationStage ?? 'Undergraduate',
-              level: profile.level,
-              skills: normalizedSkills,
-              interests: normalizedInterests,
-              careerGoal: profile.careerGoal,
-              weeklyHours: profile.weeklyHours,
-            },
+            profile: toApiProfilePayload(profile, {includeStudentName: true}),
             activeCareerId,
             simulatedCareerIds: Object.keys(simulationsByFuture),
           }),
         }
       );
+
+      if (controller.signal.aborted) return;
 
       if (!ok) {
         throw new Error(data.error || 'Could not generate AI insight.');
@@ -233,23 +212,26 @@ export function StudentDashboardView({
 
       onInsightGenerated(data, currentProfileKey);
     } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        return;
+      }
       setInsightError(
         err instanceof Error ? err.message : 'Unable to generate AI insight right now.'
       );
     } finally {
-      setInsightLoading(false);
+      if (insightAbortControllerRef.current === controller) {
+        insightAbortControllerRef.current = null;
+        setInsightLoading(false);
+      }
     }
   }, [
     activeCareerId,
     currentProfileKey,
-    normalizedInterests,
-    normalizedSkills,
     onInsightGenerated,
-    profile.careerGoal,
-    profile.educationStage,
-    profile.level,
-    profile.studentName,
-    profile.weeklyHours,
+    profile,
     simulationsByFuture,
   ]);
 
@@ -291,7 +273,7 @@ export function StudentDashboardView({
     setActiveNavId(sectionId);
     const el = document.getElementById(sectionId);
     if (el) {
-      el.scrollIntoView({behavior: 'smooth', block: 'start'});
+      el.scrollIntoView({behavior: getAccessibleScrollBehavior(), block: 'start'});
     }
   };
 
@@ -337,6 +319,7 @@ export function StudentDashboardView({
                 key={item.id}
                 type="button"
                 onClick={() => jumpToSection(item.id)}
+                aria-current={active ? 'location' : undefined}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-blue-600 text-white'
@@ -376,6 +359,7 @@ export function StudentDashboardView({
                       key={item.id}
                       type="button"
                       onClick={() => jumpToSection(item.id)}
+                      aria-current={active ? 'location' : undefined}
                       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                         active
                           ? 'bg-blue-600/20 text-white border border-blue-500/40'
@@ -398,7 +382,7 @@ export function StudentDashboardView({
                 <button
                   type="button"
                   onClick={() => onLaunchSimulator(activeCareerId)}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-[0_0_24px_-6px_rgba(37,99,235,0.85)] transition-colors hover:bg-blue-500 whitespace-nowrap cursor-pointer"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-[0_0_24px_-6px_rgba(37,99,235,0.85)] transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap cursor-pointer"
                 >
                   <span>Full Reality Simulator</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -406,7 +390,7 @@ export function StudentDashboardView({
                 <button
                   type="button"
                   onClick={openProfileEditor}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-blue-400/50 hover:text-white whitespace-nowrap cursor-pointer"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-blue-400/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap cursor-pointer"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Edit Student Profile</span>
@@ -438,7 +422,8 @@ export function StudentDashboardView({
                       </p>
                       <h1
                         id="heading-dashboard-welcome"
-                        className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl"
+                        tabIndex={-1}
+                        className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl focus:outline-none"
                         style={{textWrap: 'balance'}}
                       >
                         {greeting}, {displayName}
@@ -506,7 +491,10 @@ export function StudentDashboardView({
                   </div>
 
                   {/* Right: Personalized AI-Generated Career Insight */}
-                  <div className="flex flex-col justify-between rounded-xl border border-blue-500/30 bg-[#040713]/80 p-5 xl:col-span-5">
+                  <div
+                    aria-live="polite"
+                    className="flex flex-col justify-between rounded-xl border border-blue-500/30 bg-[#040713]/80 p-5 xl:col-span-5"
+                  >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-blue-300 uppercase">

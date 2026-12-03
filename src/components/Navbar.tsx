@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Menu, X} from 'lucide-react';
 
 interface NavbarProps {
@@ -24,6 +24,8 @@ export function Navbar({
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const menuToggleRef = useRef<HTMLButtonElement | null>(null);
+  const firstMobileItemRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -33,6 +35,20 @@ export function Navbar({
     window.addEventListener('scroll', onScroll, {passive: true});
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    firstMobileItemRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileOpen(false);
+        menuToggleRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   const handleNavClick = (sectionId: string) => {
     setMobileOpen(false);
@@ -81,6 +97,7 @@ export function Navbar({
           <button
             type="button"
             onClick={handleDashboardClick}
+            aria-current={isDashboardView ? 'page' : undefined}
             className={`relative py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-sm whitespace-nowrap shrink-0 cursor-pointer after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-blue-400 after:transition-transform after:duration-200 ${
               isDashboardView
                 ? 'text-white after:scale-x-100'
@@ -107,6 +124,7 @@ export function Navbar({
           <button
             type="button"
             onClick={handleEnterClick}
+            aria-current={isSelectionView ? 'page' : undefined}
             className={`hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0 cursor-pointer ${
               isSelectionView
                 ? 'border border-cyan-400/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
@@ -119,25 +137,36 @@ export function Navbar({
           </button>
 
           <button
+            ref={menuToggleRef}
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation-drawer"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-800/80 bg-[#050814]/50 text-slate-200 backdrop-blur-md transition-colors hover:border-slate-700 hover:bg-slate-900 md:hidden cursor-pointer"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-800/80 bg-[#050814]/50 text-slate-200 backdrop-blur-md transition-colors hover:border-slate-700 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 md:hidden cursor-pointer"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
       {/* Mobile Menu Drawer */}
       {mobileOpen && (
-        <div className="border-t border-slate-800/80 bg-[#050814]/95 px-4 py-4 backdrop-blur-xl md:hidden">
+        <div
+          id="mobile-navigation-drawer"
+          className="border-t border-slate-800/80 bg-[#050814]/95 px-4 py-4 backdrop-blur-xl md:hidden"
+        >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-2">
             <button
+              ref={firstMobileItemRef}
               type="button"
               onClick={handleDashboardClick}
-              className={`flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium transition-colors cursor-pointer ${
+              aria-current={isDashboardView ? 'page' : undefined}
+              className={`flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                 isDashboardView
                   ? 'bg-blue-600/20 text-white'
                   : 'text-slate-200 hover:bg-slate-900 hover:text-white'
@@ -150,7 +179,7 @@ export function Navbar({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className="flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-slate-200 transition-colors hover:bg-slate-900 hover:text-white cursor-pointer"
+                className="flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-slate-200 transition-colors hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
               >
                 {item.label}
               </button>
@@ -158,7 +187,8 @@ export function Navbar({
             <button
               type="button"
               onClick={handleEnterClick}
-              className="mt-2 flex h-11 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-500 cursor-pointer"
+              aria-current={isSelectionView ? 'page' : undefined}
+              className="mt-2 flex h-11 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 cursor-pointer"
             >
               {isDashboardView ? 'Reality Simulator' : 'Enter Experience'}
             </button>

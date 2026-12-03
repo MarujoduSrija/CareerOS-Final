@@ -1,4 +1,4 @@
-import {type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState} from 'react';
+import {lazy, Suspense, type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -16,7 +16,7 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
-import {AnimatePresence, motion} from 'motion/react';
+import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {CAREER_FUTURES} from '../data/careerFutures';
 import {createEmptyStudentProfile} from '../data/careerOsArchitecture';
 import {buildDemoCareerSimulation} from '../data/careerSimulatorDemo';
@@ -26,10 +26,17 @@ import type {
   SimulatedCareerFuture,
   StudentCareerProfile,
 } from '../types/careerSimulation';
+import {getAccessibleScrollBehavior, handleRadioGroupKeyDown} from '../utils/a11y';
+import {areNormalizedProfilesEqual, toApiProfilePayload} from '../utils/profileUtils';
 import {ResilientImage} from './ResilientImage';
 import {StudentProfileModal} from './StudentProfileModal';
-import {SystemsEngineerBranchingSimulation} from './SystemsEngineerBranchingSimulation';
 import {safeFetchJson} from '../utils/safeFetchJson';
+
+const SystemsEngineerBranchingSimulation = lazy(() =>
+  import('./SystemsEngineerBranchingSimulation').then((mod) => ({
+    default: mod.SystemsEngineerBranchingSimulation,
+  }))
+);
 
 interface PerspectiveSelectionViewProps {
   selectedId: PerspectiveId;
@@ -84,51 +91,6 @@ const PARALLEL_EXPLORE_LABELS: Record<PerspectiveId, string> = {
 
 const SIMULATION_REQUEST_TIMEOUT_MS = 30_000;
 
-function isQuotaError(status: number, code?: string, message?: string): boolean {
-  if (status === 429) return true;
-  const normalizedCode = (code || '').toUpperCase();
-  if (normalizedCode === 'QUOTA_EXHAUSTED' || normalizedCode === 'RESOURCE_EXHAUSTED') {
-    return true;
-  }
-  const normalizedMsg = (message || '').toUpperCase();
-  return (
-    normalizedMsg.includes('RESOURCE_EXHAUSTED') ||
-    normalizedMsg.includes('QUOTA') ||
-    normalizedMsg.includes('RATE LIMIT') ||
-    normalizedMsg.includes('429')
-  );
-}
-
-function parseCustomTokens(raw: string): string[] {
-  return raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-}
-
-function normalizeProfileForApi(profile: StudentCareerProfile) {
-  const skills = Array.from(
-    new Set([...profile.skills, ...parseCustomTokens(profile.customSkillsText)])
-  );
-  const interests = Array.from(
-    new Set([...profile.interests, ...parseCustomTokens(profile.customInterestsText)])
-  );
-  return {
-    level: profile.level,
-    skills,
-    interests,
-    careerGoal: profile.careerGoal.trim(),
-    weeklyHours: profile.weeklyHours,
-  };
-}
-
-function areProfilesEqual(a: StudentCareerProfile, b: StudentCareerProfile): boolean {
-  return (
-    JSON.stringify(normalizeProfileForApi(a)) ===
-    JSON.stringify(normalizeProfileForApi(b))
-  );
-}
-
 function isValidSimulatedCareerFuture(value: unknown): value is SimulatedCareerFuture {
   if (!value || typeof value !== 'object') return false;
   const sim = value as Record<string, unknown>;
@@ -174,6 +136,7 @@ export function PerspectiveSelectionView({
   const activeFuture =
     CAREER_FUTURES.find((f) => f.id === selectedId) ?? CAREER_FUTURES[0];
   const accent = ACCENT_STYLES[activeFuture.accent];
+  const shouldReduceMotion = useReducedMotion();
 
   // Unified Student Profile state reused across all parallel futures & Dashboard
   const [localProfile, setLocalProfile] = useState<StudentCareerProfile>(() =>
@@ -201,10 +164,7 @@ export function PerspectiveSelectionView({
   const setSimulationsByFuture = onUpdateSharedSimulations ?? setLocalSimulationsByFuture;
 
   const [simulationError, setSimulationError] = useState<string | null>(null);
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(() =>
-    Object.values(sharedSimulationsByFuture ?? {}).some((sim) => Boolean(sim?.isDemo))
-  );
-  const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [sampleNotice, setSampleNotice] = useState<string | null>(null);
 
   // Structured AI Career Agent session memory
   const [agentMemory, setAgentMemory] = useState<CareerAgentMemoryState>(() => ({
@@ -217,6 +177,8 @@ export function PerspectiveSelectionView({
   const stageIntervalRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isSimulatingRef = useRef(false);
+  const radioRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const futureIds = useMemo(() => CAREER_FUTURES.map((future) => future.id), []);
 
   useEffect(() => {
     setSimulationError(null);
@@ -235,7 +197,7 @@ export function PerspectiveSelectionView({
 
   const currentProjection = simulationsByFuture[activeFuture.id] ?? null;
 
-  const normalizedSummary = useMemo(() => normalizeProfileForApi(profile), [profile]);
+  const normalizedSummary = useMemo(() => toApiProfilePayload(profile), [profile]);
 
   const simulatedFuturesList = useMemo(() => {
     return CAREER_FUTURES.map((future) => ({
@@ -257,12 +219,9 @@ export function PerspectiveSelectionView({
   );
 
   const scrollToSimulationSection = () => {
-    const prefersReducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
     if (simulationAnchorRef.current) {
       simulationAnchorRef.current.scrollIntoView({
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        behavior: getAccessibleScrollBehavior(),
         block: 'start',
       });
     }
@@ -270,37 +229,14 @@ export function PerspectiveSelectionView({
 
   const runSimulationForCareer = async (
     targetCareerId: PerspectiveId,
-    activeProfile: StudentCareerProfile,
-    options?: {forceLive?: boolean}
+    activeProfile: StudentCareerProfile
   ) => {
     if (isSimulatingRef.current || isSimulating) return;
 
     scrollToSimulationSection();
     isSimulatingRef.current = true;
     setSimulationError(null);
-
-    if (isDemoMode && !options?.forceLive) {
-      try {
-        const demoSim = buildDemoCareerSimulation(targetCareerId, activeProfile);
-        const nextMap = {
-          ...simulationsByFuture,
-          [targetCareerId]: demoSim,
-        };
-        setSimulationsByFuture((prev) => ({
-          ...prev,
-          [targetCareerId]: demoSim,
-        }));
-        setAgentMemory({
-          profile: activeProfile,
-          activeCareerId: targetCareerId,
-          simulatedFutures: nextMap,
-        });
-      } finally {
-        isSimulatingRef.current = false;
-        setIsSimulating(false);
-      }
-      return;
-    }
+    setSampleNotice(null);
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -337,7 +273,7 @@ export function PerspectiveSelectionView({
         },
         body: JSON.stringify({
           careerId: targetCareerId,
-          profile: normalizeProfileForApi(activeProfile),
+          profile: toApiProfilePayload(activeProfile),
         }),
         signal: controller.signal,
       });
@@ -346,31 +282,7 @@ export function PerspectiveSelectionView({
         const apiError =
           payload.error ||
           payload.message ||
-          'Unable to generate this simulated career future.';
-
-        if (isQuotaError(status, payload.code, apiError)) {
-          const demoSim = buildDemoCareerSimulation(targetCareerId, activeProfile);
-          const nextMap = {
-            ...simulationsByFuture,
-            [targetCareerId]: demoSim,
-          };
-          setIsDemoMode(true);
-          setQuotaNotice(
-            'Live Gemini AI generation is temporarily unavailable due to quota limits (HTTP 429). Switched to DEMO MODE · Sample Simulation tailored to your profile.'
-          );
-          setSimulationError(null);
-          setSimulationsByFuture((prev) => ({
-            ...prev,
-            [targetCareerId]: demoSim,
-          }));
-          setAgentMemory({
-            profile: activeProfile,
-            activeCareerId: targetCareerId,
-            simulatedFutures: nextMap,
-          });
-          return;
-        }
-
+          `Unable to generate this simulated career future (HTTP ${status}).`;
         throw new Error(apiError);
       }
 
@@ -389,8 +301,7 @@ export function PerspectiveSelectionView({
         [targetCareerId]: validSim,
       };
 
-      setIsDemoMode(false);
-      setQuotaNotice(null);
+      setSampleNotice(null);
       setSimulationsByFuture((prev) => ({
         ...prev,
         [targetCareerId]: validSim,
@@ -413,28 +324,6 @@ export function PerspectiveSelectionView({
         err instanceof Error
           ? err.message
           : 'Unable to run the AI career simulation.';
-      if (isQuotaError(0, undefined, message)) {
-        const demoSim = buildDemoCareerSimulation(targetCareerId, activeProfile);
-        const nextMap = {
-          ...simulationsByFuture,
-          [targetCareerId]: demoSim,
-        };
-        setIsDemoMode(true);
-        setQuotaNotice(
-          'Live Gemini AI generation is temporarily unavailable due to quota limits (HTTP 429). Switched to DEMO MODE · Sample Simulation tailored to your profile.'
-        );
-        setSimulationError(null);
-        setSimulationsByFuture((prev) => ({
-          ...prev,
-          [targetCareerId]: demoSim,
-        }));
-        setAgentMemory({
-          profile: activeProfile,
-          activeCareerId: targetCareerId,
-          simulatedFutures: nextMap,
-        });
-        return;
-      }
       setSimulationError(message);
     } finally {
       window.clearTimeout(timeoutId);
@@ -453,7 +342,7 @@ export function PerspectiveSelectionView({
   const handleRetryLiveAi = () => {
     if (isSimulatingRef.current || isSimulating) return;
     setSimulationError(null);
-    void runSimulationForCareer(activeFuture.id, profile, {forceLive: true});
+    void runSimulationForCareer(activeFuture.id, profile);
   };
 
   const handleLoadSampleDemo = () => {
@@ -463,9 +352,8 @@ export function PerspectiveSelectionView({
       ...simulationsByFuture,
       [activeFuture.id]: demoSim,
     };
-    setIsDemoMode(true);
-    setQuotaNotice(
-      'Running in DEMO MODE · Sample Simulation tailored locally to your profile (not live Gemini output).'
+    setSampleNotice(
+      'Showing a local sample simulation preview (not live Gemini output). Click Retry Live AI to run with your GEMINI_API_KEY.'
     );
     setSimulationError(null);
     setSimulationsByFuture((prev) => ({
@@ -496,7 +384,8 @@ export function PerspectiveSelectionView({
 
   const handleConfirmProfileAndLaunch = () => {
     const targetId = pendingCareerId ?? activeFuture.id;
-    const profileChanged = hasConfirmedProfile && !areProfilesEqual(profile, draftProfile);
+    const profileChanged =
+      hasConfirmedProfile && !areNormalizedProfilesEqual(profile, draftProfile);
 
     setProfile(draftProfile);
     setHasConfirmedProfile(true);
@@ -589,7 +478,8 @@ export function PerspectiveSelectionView({
             CAREEROS · PARALLEL CAREER REALITY SIMULATOR · 3 POSSIBLE FUTURES
           </p>
           <h1
-            className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl"
+            tabIndex={-1}
+            className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl focus:outline-none"
             style={{textWrap: 'balance'}}
           >
             Step into a possible future
@@ -615,10 +505,23 @@ export function PerspectiveSelectionView({
             return (
               <button
                 key={future.id}
+                ref={(el) => {
+                  radioRefs.current[future.id] = el;
+                }}
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
+                tabIndex={isSelected ? 0 : -1}
                 onClick={() => onSelectPerspective(future.id)}
+                onKeyDown={(e) =>
+                  handleRadioGroupKeyDown(
+                    e,
+                    futureIds,
+                    activeFuture.id,
+                    onSelectPerspective,
+                    radioRefs.current
+                  )
+                }
                 className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-6 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 ${cardAccent.ring} cursor-pointer ${
                   isSelected
                     ? `${cardAccent.border} ${cardAccent.surfaceTint} ring-1 ring-white/10`
@@ -706,6 +609,7 @@ export function PerspectiveSelectionView({
         <div
           id="simulated-future"
           ref={simulationAnchorRef}
+          aria-live="polite"
           className="mt-10 scroll-mt-24 flex flex-col justify-between gap-4 border-y border-slate-800/80 py-5 sm:flex-row sm:items-center"
         >
           <div className="space-y-1">
@@ -732,12 +636,12 @@ export function PerspectiveSelectionView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-            {(isDemoMode || currentProjection?.isDemo) && (
+            {currentProjection?.isDemo && (
               <button
                 type="button"
                 onClick={handleRetryLiveAi}
                 disabled={isSimulating}
-                className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-3 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-3 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Retry Live AI</span>
@@ -749,7 +653,7 @@ export function PerspectiveSelectionView({
                 type="button"
                 onClick={() => openProfileModalFor(activeFuture.id)}
                 disabled={isSimulating}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900/70 px-4 py-3 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900/70 px-4 py-3 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Edit Profile</span>
@@ -783,10 +687,12 @@ export function PerspectiveSelectionView({
           {isSimulating && (
             <motion.div
               key="career-sim-loading"
-              initial={{opacity: 0, y: 10}}
+              role="status"
+              aria-live="polite"
+              initial={shouldReduceMotion ? false : {opacity: 0, y: 10}}
               animate={{opacity: 1, y: 0}}
-              exit={{opacity: 0, y: -6}}
-              transition={{duration: 0.22}}
+              exit={shouldReduceMotion ? {opacity: 0} : {opacity: 0, y: -6}}
+              transition={{duration: shouldReduceMotion ? 0 : 0.22}}
               className={`mt-8 glass-surface rounded-2xl border p-6 sm:p-8 ${accent.border}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -830,7 +736,7 @@ export function PerspectiveSelectionView({
                             ? accent.text
                             : isDone
                               ? 'text-emerald-300'
-                              : 'text-slate-500'
+                              : 'text-slate-400'
                         }`}
                       >
                         {stage.code} · {isDone ? 'COMPLETE' : isActive ? 'ACTIVE' : 'QUEUED'}
@@ -842,12 +748,16 @@ export function PerspectiveSelectionView({
               </div>
 
               <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
-                <motion.div
-                  initial={{x: '-60%'}}
-                  animate={{x: '100%'}}
-                  transition={{duration: 1.35, repeat: Infinity, ease: 'easeInOut'}}
-                  className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-cyan-400 to-violet-400"
-                />
+                {shouldReduceMotion ? (
+                  <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-violet-400" />
+                ) : (
+                  <motion.div
+                    initial={{x: '-60%'}}
+                    animate={{x: '100%'}}
+                    transition={{duration: 1.35, repeat: Infinity, ease: 'easeInOut'}}
+                    className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-cyan-400 to-violet-400"
+                  />
+                )}
               </div>
             </motion.div>
           )}
@@ -855,9 +765,11 @@ export function PerspectiveSelectionView({
           {!isSimulating && simulationError && (
             <motion.div
               key="career-sim-error"
-              initial={{opacity: 0, y: 10}}
+              role="alert"
+              initial={shouldReduceMotion ? false : {opacity: 0, y: 10}}
               animate={{opacity: 1, y: 0}}
               exit={{opacity: 0}}
+              transition={{duration: shouldReduceMotion ? 0 : 0.2}}
               className="mt-8 flex flex-col justify-between gap-4 rounded-2xl border border-rose-500/40 bg-rose-950/25 p-6 sm:flex-row sm:items-center"
             >
               <div className="flex items-start gap-3">
@@ -873,7 +785,7 @@ export function PerspectiveSelectionView({
                 <button
                   type="button"
                   onClick={handleRetryLiveAi}
-                  className="inline-flex items-center gap-2 rounded-xl border border-rose-400/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/25 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-400/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Retry Live AI</span>
@@ -881,7 +793,7 @@ export function PerspectiveSelectionView({
                 <button
                   type="button"
                   onClick={handleLoadSampleDemo}
-                  className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/25 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Use Sample Demo</span>
                 </button>
@@ -890,35 +802,43 @@ export function PerspectiveSelectionView({
           )}
 
           {!isSimulating && currentProjection && activeFuture.id === 'systems-engineer' && (
-            <SystemsEngineerBranchingSimulation
-              key="career-projection-systems-branching"
-              profile={profile}
-              normalizedSkills={normalizedSummary.skills}
-              normalizedInterests={normalizedSummary.interests}
-              normalizedGoal={normalizedSummary.careerGoal}
-              projection={currentProjection}
-              onEditProfile={() => openProfileModalFor('systems-engineer')}
-              onExploreParallelFuture={handleExploreParallelFuture}
-              otherFutures={otherFutures.map((other) => ({
-                id: other.id,
-                role: other.role,
-                accent: other.accent,
-                alreadySimulated: Boolean(simulationsByFuture[other.id]),
-                exploreLabel: PARALLEL_EXPLORE_LABELS[other.id],
-              }))}
-              isSimulating={isSimulating}
-              onRetryLiveAi={handleRetryLiveAi}
-            />
+            <Suspense
+              fallback={
+                <div className="mt-8 glass-surface rounded-2xl border border-blue-500/35 p-8 text-center text-sm text-slate-300">
+                  Loading Systems Engineer branching workspace...
+                </div>
+              }
+            >
+              <SystemsEngineerBranchingSimulation
+                key="career-projection-systems-branching"
+                profile={profile}
+                normalizedSkills={normalizedSummary.skills}
+                normalizedInterests={normalizedSummary.interests}
+                normalizedGoal={normalizedSummary.careerGoal}
+                projection={currentProjection}
+                onEditProfile={() => openProfileModalFor('systems-engineer')}
+                onExploreParallelFuture={handleExploreParallelFuture}
+                otherFutures={otherFutures.map((other) => ({
+                  id: other.id,
+                  role: other.role,
+                  accent: other.accent,
+                  alreadySimulated: Boolean(simulationsByFuture[other.id]),
+                  exploreLabel: PARALLEL_EXPLORE_LABELS[other.id],
+                }))}
+                isSimulating={isSimulating}
+                onRetryLiveAi={handleRetryLiveAi}
+              />
+            </Suspense>
           )}
 
           {!isSimulating && currentProjection && activeFuture.id !== 'systems-engineer' && (
             <motion.section
               key={`career-projection-${activeFuture.id}`}
               aria-label={`Simulated career future for ${activeFuture.role}`}
-              initial={{opacity: 0, y: 12}}
+              initial={shouldReduceMotion ? false : {opacity: 0, y: 12}}
               animate={{opacity: 1, y: 0}}
               exit={{opacity: 0}}
-              transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+              transition={{duration: shouldReduceMotion ? 0 : 0.28, ease: [0.16, 1, 0.3, 1]}}
               className={`mt-8 glass-surface rounded-2xl border p-6 sm:p-8 ${accent.border}`}
             >
               {/* 1. Simulated Career Future Header */}
@@ -930,11 +850,11 @@ export function PerspectiveSelectionView({
                         ? 'DEMO MODE · SAMPLE SIMULATION'
                         : 'SIMULATED CAREER FUTURE'}
                     </span>
-                    <span className="text-slate-600">·</span>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
                     <span className="text-slate-200">
                       {currentProjection.careerTitle.toUpperCase()}
                     </span>
-                    <span className="text-slate-600">·</span>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
                     <span className="text-slate-400">
                       {profile.level.toUpperCase()} · {profile.weeklyHours.toUpperCase()}/WK
                     </span>
@@ -976,8 +896,8 @@ export function PerspectiveSelectionView({
                         DEMO MODE · Sample Simulation (Not Live Gemini or Guaranteed Outcome)
                       </p>
                       <p className="leading-relaxed text-amber-100/90">
-                        {quotaNotice ||
-                          'Live Gemini AI generation is temporarily unavailable due to quota limits. This sample simulation is tailored locally to your profile as exploratory guidance.'}
+                        {sampleNotice ||
+                          'Showing a cached sample simulation (not live Gemini output). Click Retry Live AI to generate a live simulation with your GEMINI_API_KEY.'}
                       </p>
                     </div>
                   </div>
@@ -1164,7 +1084,7 @@ export function PerspectiveSelectionView({
                         <span className="font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                           {opp.category}
                         </span>
-                        <span className="font-mono text-xs text-slate-500 tabular-nums">
+                        <span className="font-mono text-xs text-slate-400 tabular-nums">
                           0{idx + 1}
                         </span>
                       </div>
@@ -1224,7 +1144,7 @@ export function PerspectiveSelectionView({
                               key={idx}
                               className="flex items-start gap-2 text-xs leading-relaxed text-slate-300"
                             >
-                              <span className="font-mono text-slate-500 tabular-nums">
+                              <span className="font-mono text-slate-400 tabular-nums">
                                 0{idx + 1}.
                               </span>
                               <span>{act}</span>
@@ -1359,16 +1279,17 @@ export function PerspectiveSelectionView({
 
             <div className="mt-6 overflow-x-auto">
               <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                <caption className="sr-only">Side-by-side comparison of simulated career futures</caption>
                 <thead>
                   <tr className="border-b border-slate-800/80">
-                    <th className="w-44 py-3 pr-4 font-mono text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
+                    <th scope="col" className="w-44 py-3 pr-4 font-mono text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
                       Dimension
                     </th>
                     {simulatedFuturesList.map(({future}) => {
                       const colAccent = ACCENT_STYLES[future.accent];
                       const isCurrent = future.id === activeFuture.id;
                       return (
-                        <th key={future.id} className="px-4 py-3 align-top">
+                        <th key={future.id} scope="col" className="px-4 py-3 align-top">
                           <div className="flex items-center justify-between gap-2">
                             <span className={`font-display text-base font-bold ${colAccent.text}`}>
                               {future.role}
@@ -1404,9 +1325,9 @@ export function PerspectiveSelectionView({
                     ] as const
                   ).map((row) => (
                     <tr key={row.key} className="align-top">
-                      <td className="py-3.5 pr-4 font-mono text-xs font-semibold text-slate-300">
+                      <th scope="row" className="py-3.5 pr-4 font-mono text-xs font-semibold text-slate-300 text-left">
                         {row.label}
-                      </td>
+                      </th>
                       {simulatedFuturesList.map(({future, simulation}) => (
                         <td
                           key={`${future.id}-${row.key}`}
@@ -1427,10 +1348,10 @@ export function PerspectiveSelectionView({
         <AnimatePresence mode="wait">
           <motion.div
             key={activeFuture.id}
-            initial={{opacity: 0, y: 12}}
+            initial={shouldReduceMotion ? false : {opacity: 0, y: 12}}
             animate={{opacity: isSimulating ? 0.55 : 1, y: 0}}
-            exit={{opacity: 0, y: -8}}
-            transition={{duration: 0.24, ease: [0.16, 1, 0.3, 1]}}
+            exit={shouldReduceMotion ? {opacity: 0} : {opacity: 0, y: -8}}
+            transition={{duration: shouldReduceMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1]}}
             className="mt-10 grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12"
           >
             {/* Left Column: Career Threshold Doorway + Unified Profile Summary */}

@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {ArrowRight, Check, Compass, MessageSquare, Search} from 'lucide-react';
 import {
   CAREER_COMPASS_ROLES,
@@ -7,6 +7,7 @@ import {
 } from '../../data/careerDashboardData';
 import {ACCENT_STYLES, type PerspectiveId} from '../../data/perspectives';
 import type {SimulatedCareerFuture} from '../../types/careerSimulation';
+import {handleTabListKeyDown} from '../../utils/a11y';
 
 interface DashboardCareerCompassProps {
   activeCareerId: PerspectiveId;
@@ -22,6 +23,13 @@ const DOMAINS: CompassDomain[] = [
   'Product & Design',
   'Data & Intelligence',
 ];
+
+function toCompassTabId(domain: CompassDomain): string {
+  return `compass-tab-${domain
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`;
+}
 
 export function DashboardCareerCompass({
   activeCareerId,
@@ -39,6 +47,7 @@ export function DashboardCareerCompass({
     'data-analyst',
   ]);
   const [showComparison, setShowComparison] = useState(false);
+  const domainTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const filteredRoles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -104,7 +113,8 @@ export function DashboardCareerCompass({
           type="button"
           onClick={() => setShowComparison((prev) => !prev)}
           aria-expanded={showComparison}
-          className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          aria-controls="compass-role-comparison"
+          className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap shrink-0 cursor-pointer ${
             showComparison
               ? 'border-blue-400/70 bg-blue-500/20 text-white'
               : 'border-slate-700/80 bg-slate-900/60 text-slate-200 hover:border-blue-400/50 hover:text-white'
@@ -131,11 +141,26 @@ export function DashboardCareerCompass({
             return (
               <button
                 key={domain}
+                ref={(el) => {
+                  domainTabRefs.current[domain] = el;
+                }}
+                id={toCompassTabId(domain)}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="compass-domain-panel"
+                tabIndex={active ? 0 : -1}
                 onClick={() => setDomainFilter(domain)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                onKeyDown={(e) =>
+                  handleTabListKeyDown(
+                    e,
+                    DOMAINS,
+                    domainFilter,
+                    setDomainFilter,
+                    domainTabRefs.current
+                  )
+                }
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-blue-600/90 text-white shadow-sm'
                     : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -158,13 +183,22 @@ export function DashboardCareerCompass({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter roles or skills..."
             aria-label="Search career roles or required skills"
-            className="w-full rounded-xl border border-slate-800/90 bg-slate-950/70 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800/90 bg-slate-950/70 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-400/40"
           />
         </div>
       </div>
 
+      <p className="sr-only" role="status" aria-live="polite">
+        Showing {filteredRoles.length} career {filteredRoles.length === 1 ? 'role' : 'roles'} in {domainFilter}.
+      </p>
+
       {/* Role Discovery Grid + Detailed Skill Inspector */}
-      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+      <div
+        role="tabpanel"
+        id="compass-domain-panel"
+        aria-labelledby={toCompassTabId(domainFilter)}
+        className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12"
+      >
         {/* Left: Role Selector List */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
           {filteredRoles.length === 0 ? (
@@ -228,7 +262,7 @@ export function DashboardCareerCompass({
                       onClick={() => toggleCompareRole(role.id)}
                       aria-pressed={isInCompare}
                       aria-label={`${isInCompare ? 'Remove' : 'Add'} ${role.title} to comparison`}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap cursor-pointer ${
                         isInCompare
                           ? 'border-blue-400/60 bg-blue-500/20 text-blue-200'
                           : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
@@ -333,7 +367,7 @@ export function DashboardCareerCompass({
                   `How do my current skills line up with becoming a ${activeRole.title}, and what should I learn first?`
                 )
               }
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/70 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-blue-400/60 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/70 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-blue-400/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MessageSquare className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
               <span>Ask Mentor About Role</span>
@@ -343,7 +377,7 @@ export function DashboardCareerCompass({
               <button
                 type="button"
                 onClick={() => onLaunchSimulator(activeRole.linkedPerspectiveId!)}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-[0_0_24px_-6px_rgba(37,99,235,0.8)] transition-colors hover:bg-blue-500 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-[0_0_24px_-6px_rgba(37,99,235,0.8)] transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Simulate This Future</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -355,7 +389,10 @@ export function DashboardCareerCompass({
 
       {/* Expandable Side-by-Side Role Comparison Table */}
       {showComparison && comparedRoles.length >= 2 && (
-        <div className="glass-surface overflow-x-auto rounded-2xl border border-blue-500/35 p-6">
+        <div
+          id="compass-role-comparison"
+          className="glass-surface overflow-x-auto rounded-2xl border border-blue-500/35 p-6"
+        >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-lg font-bold text-white">
@@ -368,13 +405,14 @@ export function DashboardCareerCompass({
           </div>
 
           <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+            <caption className="sr-only">Side-by-side comparison of selected career roles</caption>
             <thead>
               <tr className="border-b border-slate-800/80">
-                <th className="w-40 py-3 pr-4 font-mono text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                <th scope="col" className="w-40 py-3 pr-4 font-mono text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                   Dimension
                 </th>
                 {comparedRoles.map((role) => (
-                  <th key={role.id} className="px-4 py-3 font-display text-sm font-bold text-white">
+                  <th key={role.id} scope="col" className="px-4 py-3 font-display text-sm font-bold text-white">
                     {role.title}
                   </th>
                 ))}
@@ -382,7 +420,7 @@ export function DashboardCareerCompass({
             </thead>
             <tbody className="divide-y divide-slate-800/70">
               <tr>
-                <td className="py-3 pr-4 font-mono font-semibold text-slate-300">Core Focus</td>
+                <th scope="row" className="py-3 pr-4 font-mono font-semibold text-slate-300 text-left">Core Focus</th>
                 {comparedRoles.map((role) => (
                   <td key={`${role.id}-focus`} className="px-4 py-3 text-slate-200 leading-relaxed">
                     {role.tagline}
@@ -390,7 +428,7 @@ export function DashboardCareerCompass({
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-mono font-semibold text-slate-300">Top Skills</td>
+                <th scope="row" className="py-3 pr-4 font-mono font-semibold text-slate-300 text-left">Top Skills</th>
                 {comparedRoles.map((role) => (
                   <td key={`${role.id}-skills`} className="px-4 py-3 text-slate-200 leading-relaxed">
                     {[...role.coreFoundations.slice(0, 2), role.technicalStack[0]].join(' · ')}
@@ -398,7 +436,7 @@ export function DashboardCareerCompass({
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-mono font-semibold text-slate-300">Learning Curve</td>
+                <th scope="row" className="py-3 pr-4 font-mono font-semibold text-slate-300 text-left">Learning Curve</th>
                 {comparedRoles.map((role) => (
                   <td key={`${role.id}-curve`} className="px-4 py-3 text-slate-200 leading-relaxed">
                     {role.learningCurve}
@@ -406,7 +444,7 @@ export function DashboardCareerCompass({
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-mono font-semibold text-slate-300">First Artifact</td>
+                <th scope="row" className="py-3 pr-4 font-mono font-semibold text-slate-300 text-left">First Artifact</th>
                 {comparedRoles.map((role) => (
                   <td key={`${role.id}-artifact`} className="px-4 py-3 text-slate-200 leading-relaxed">
                     {role.firstDeliverable}
@@ -414,7 +452,7 @@ export function DashboardCareerCompass({
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-mono font-semibold text-slate-300">Opportunities</td>
+                <th scope="row" className="py-3 pr-4 font-mono font-semibold text-slate-300 text-left">Opportunities</th>
                 {comparedRoles.map((role) => (
                   <td key={`${role.id}-opps`} className="px-4 py-3 text-slate-200 leading-relaxed">
                     {role.entryOpportunities}

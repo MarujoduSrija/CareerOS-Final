@@ -7,6 +7,7 @@ interface ResilientImageProps {
   className?: string;
   fallbackTitle?: string;
   accent?: 'blue' | 'purple' | 'cyan';
+  priority?: boolean;
 }
 
 const FALLBACK_GRADIENTS: Record<'blue' | 'purple' | 'cyan', string> = {
@@ -21,6 +22,7 @@ export function ResilientImage({
   className = '',
   fallbackTitle,
   accent = 'cyan',
+  priority = false,
 }: ResilientImageProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -43,6 +45,9 @@ export function ResilientImage({
     <img
       src={src}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : 'auto'}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}

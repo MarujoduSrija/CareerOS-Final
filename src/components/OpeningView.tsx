@@ -1,7 +1,8 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {ArrowRight, Compass, Layers, Route, Sparkles} from 'lucide-react';
 import {CAREER_FUTURES} from '../data/careerFutures';
 import {ACCENT_STYLES, type PerspectiveId} from '../data/perspectives';
+import {getAccessibleScrollBehavior, handleTabListKeyDown} from '../utils/a11y';
 import {MultiversePortalHero} from './MultiversePortalHero';
 import {ResilientImage} from './ResilientImage';
 
@@ -99,17 +100,19 @@ const HOW_IT_WORKS_CAREER_OS = [
   },
 ];
 
-const PORTAL_DOORWAYS_IMAGE = '/src/assets/images/centered_multiverse_portal_1796206238930.jpg';
+const PORTAL_DOORWAYS_IMAGE = '/src/assets/images/centered_multiverse_portal_1796206238930.webp';
 
 export function OpeningView({onChoosePerspective}: OpeningViewProps) {
   const [activeStageId, setActiveStageId] = useState<string>('simulation');
+  const stageTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const stageIds = CLARITY_STAGES.map((stage) => stage.id);
   const activeStage =
     CLARITY_STAGES.find((stage) => stage.id === activeStageId) ?? CLARITY_STAGES[1];
 
   const scrollToThreeFutures = () => {
     const target = document.getElementById('three-futures');
     if (target) {
-      target.scrollIntoView({behavior: 'smooth', block: 'start'});
+      target.scrollIntoView({behavior: getAccessibleScrollBehavior(), block: 'start'});
     }
   };
 
@@ -244,11 +247,26 @@ export function OpeningView({onChoosePerspective}: OpeningViewProps) {
                   return (
                     <button
                       key={stage.id}
+                      ref={(el) => {
+                        stageTabRefs.current[stage.id] = el;
+                      }}
+                      id={`clarity-tab-${stage.id}`}
                       type="button"
                       role="tab"
                       aria-selected={selected}
+                      aria-controls={`clarity-panel-${stage.id}`}
+                      tabIndex={selected ? 0 : -1}
                       onClick={() => setActiveStageId(stage.id)}
-                      className={`rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      onKeyDown={(e) =>
+                        handleTabListKeyDown(
+                          e,
+                          stageIds,
+                          activeStage.id,
+                          setActiveStageId,
+                          stageTabRefs.current
+                        )
+                      }
+                      className={`rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                         selected
                           ? 'bg-cyan-400 text-slate-950 font-semibold'
                           : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -260,29 +278,44 @@ export function OpeningView({onChoosePerspective}: OpeningViewProps) {
                 })}
               </div>
 
-              {/* Progress Bar Showing Shift Toward Clarity */}
-              <div className="mt-5 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-400 tabular-nums">
-                  <span>Decision Readiness</span>
-                  <span>{activeStage.progressPct}% Simulated Clarity</span>
-                </div>
-                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-900">
+              <div
+                role="tabpanel"
+                id={`clarity-panel-${activeStage.id}`}
+                aria-labelledby={`clarity-tab-${activeStage.id}`}
+                tabIndex={0}
+                className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                {/* Progress Bar Showing Shift Toward Clarity */}
+                <div className="mt-5 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-slate-400 tabular-nums">
+                    <span>Decision Readiness</span>
+                    <span>{activeStage.progressPct}% Simulated Clarity</span>
+                  </div>
                   <div
-                    className="bg-gradient-to-r from-purple-500 via-blue-400 to-cyan-400 transition-all duration-300"
-                    style={{width: `${activeStage.progressPct}%`}}
-                  />
+                    role="progressbar"
+                    aria-label="Simulated career decision readiness"
+                    aria-valuenow={activeStage.progressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-900"
+                  >
+                    <div
+                      className="bg-gradient-to-r from-purple-500 via-blue-400 to-cyan-400 transition-all duration-300"
+                      style={{width: `${activeStage.progressPct}%`}}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>1 Student Profile</span>
+                    <span>Simulated Path → Roadmap → Next Action</span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>1 Student Profile</span>
-                  <span>Simulated Path → Roadmap → Next Action</span>
-                </div>
-              </div>
 
-              <div className="mt-5 border-t border-slate-800/80 pt-4">
-                <p className="text-sm font-semibold text-white">{activeStage.label}</p>
-                <p className="mt-1 text-sm leading-relaxed text-slate-300">
-                  {activeStage.summary}
-                </p>
+                <div className="mt-5 border-t border-slate-800/80 pt-4">
+                  <p className="text-sm font-semibold text-white">{activeStage.label}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                    {activeStage.summary}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -402,7 +435,7 @@ export function OpeningView({onChoosePerspective}: OpeningViewProps) {
             <span aria-hidden="true">·</span>
             <span>Parallel Career Reality Simulator</span>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             From career confusion to career clarity. Decision-support career simulation—not a deterministic prediction.
           </p>
         </div>

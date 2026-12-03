@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {Check, CheckSquare, FolderGit2, Pencil, Route, Square, Sparkles} from 'lucide-react';
 import {BASELINE_ROADMAP_TRACKS} from '../../data/careerDashboardData';
 import type {PerspectiveId} from '../../data/perspectives';
@@ -30,6 +30,8 @@ export function DashboardRoadmapSection({
   const [phaseFilter, setPhaseFilter] = useState<'all' | '30' | '60' | '90'>('all');
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [goalDraft, setGoalDraft] = useState(profile.careerGoal);
+  const [goalError, setGoalError] = useState<string | null>(null);
+  const goalInputRef = useRef<HTMLInputElement | null>(null);
 
   const displayGoal = profile.careerGoal.trim() || baseline.defaultGoal;
   const recommendedSkills = simulation?.skillGaps ?? baseline.recommendedSkills;
@@ -92,7 +94,19 @@ export function DashboardRoadmapSection({
 
   const handleSaveGoal = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateGoal(goalDraft);
+    const trimmed = goalDraft.trim();
+    if (!trimmed) {
+      setGoalError('Please enter a career goal before saving.');
+      goalInputRef.current?.focus();
+      return;
+    }
+    if (trimmed.length > 260) {
+      setGoalError('Career goal must be 260 characters or fewer.');
+      goalInputRef.current?.focus();
+      return;
+    }
+    setGoalError(null);
+    onUpdateGoal(trimmed);
     setIsEditingGoal(false);
   };
 
@@ -149,6 +163,7 @@ export function DashboardRoadmapSection({
                 type="button"
                 onClick={() => {
                   setGoalDraft(profile.careerGoal);
+                  setGoalError(null);
                   setIsEditingGoal((prev) => !prev);
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-300 hover:text-blue-200 cursor-pointer"
@@ -159,22 +174,36 @@ export function DashboardRoadmapSection({
             </div>
 
             {isEditingGoal ? (
-              <form onSubmit={handleSaveGoal} className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={goalDraft}
-                  onChange={(e) => setGoalDraft(e.target.value)}
-                  placeholder="Enter your target career goal..."
-                  aria-label="Current career goal"
-                  className="flex-1 rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-blue-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Save</span>
-                </button>
+              <form onSubmit={handleSaveGoal} noValidate className="mt-3 space-y-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    ref={goalInputRef}
+                    type="text"
+                    maxLength={280}
+                    value={goalDraft}
+                    onChange={(e) => {
+                      setGoalError(null);
+                      setGoalDraft(e.target.value);
+                    }}
+                    placeholder="Enter your target career goal..."
+                    aria-label="Current career goal"
+                    aria-invalid={Boolean(goalError)}
+                    aria-describedby={goalError ? 'roadmap-goal-error' : undefined}
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-white placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-400/40"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Save</span>
+                  </button>
+                </div>
+                {goalError && (
+                  <p id="roadmap-goal-error" role="alert" className="text-xs text-rose-300">
+                    {goalError}
+                  </p>
+                )}
               </form>
             ) : (
               <p className="mt-2 font-display text-lg font-semibold leading-snug text-white">
@@ -198,7 +227,14 @@ export function DashboardRoadmapSection({
                     {item.stats.done}/{item.stats.total} ({item.stats.pct}%)
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900">
+                <div
+                  role="progressbar"
+                  aria-label={`${item.label} roadmap progress`}
+                  aria-valuenow={item.stats.pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-2 w-full overflow-hidden rounded-full bg-slate-900"
+                >
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${item.accent}`}
                     style={{width: `${item.stats.pct}%`}}
@@ -271,7 +307,11 @@ export function DashboardRoadmapSection({
               </h3>
             </div>
 
-            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
+            <div
+              role="group"
+              aria-label="Filter milestones by phase"
+              className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1"
+            >
               {(
                 [
                   {id: 'all', label: 'All Phases'},
@@ -283,11 +323,12 @@ export function DashboardRoadmapSection({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={phaseFilter === tab.id}
                   onClick={() => setPhaseFilter(tab.id)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap shrink-0 cursor-pointer ${
                     phaseFilter === tab.id
                       ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -315,7 +356,7 @@ export function DashboardRoadmapSection({
                       />
                     ) : (
                       <Square
-                        className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 group-hover:text-blue-400"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 group-hover:text-blue-400"
                         aria-hidden="true"
                       />
                     )}

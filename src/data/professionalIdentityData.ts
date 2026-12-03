@@ -1,8 +1,5 @@
 import type {PerspectiveId} from './perspectives';
-import type {
-  ProfessionalIdentityState,
-  StudentCareerProfile,
-} from '../types/careerSimulation';
+import type {StudentCareerProfile} from '../types/careerSimulation';
 
 export interface SampleIdentityPreset {
   careerId: PerspectiveId;

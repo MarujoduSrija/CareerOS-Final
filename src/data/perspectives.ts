@@ -29,8 +29,8 @@ export interface Perspective {
   };
 }
 
-export const HERO_IMAGE = '/src/assets/images/hero_crowded_canteen_1796205389614.jpg';
-export const PROBLEM_IMAGE = '/src/assets/images/problem_canteen_queue_1796205390162.jpg';
+export const HERO_IMAGE = '/src/assets/images/hero_crowded_canteen_1796205389614.webp';
+export const PROBLEM_IMAGE = '/src/assets/images/problem_canteen_queue_1796205390162.webp';
 
 export const CHALLENGE_STATS = [
   {
@@ -143,7 +143,7 @@ export const PERSPECTIVES: Perspective[] = [
     selectionTitle: 'Systems Engineer reality selected',
     selectionDescription:
       'Inside this reality, you will inspect counter throughput, queue topology, and station handoffs to cut wait times without expanding the building.',
-    image: '/src/assets/images/perspective_systems_engineer_1796205389611.jpg',
+    image: '/src/assets/images/perspective_systems_engineer_1796205389611.webp',
     imageAlt: 'Futuristic cobalt blue architectural doorway illustrating structured parallel flow lanes',
     comparison: {
       identifiesProblem: 'Coupled queues and a single-point payment choke halting upstream kitchen stations.',
@@ -187,7 +187,7 @@ export const PERSPECTIVES: Perspective[] = [
     selectionTitle: 'Product Designer reality selected',
     selectionDescription:
       'Inside this reality, you will explore menu clarity, customer experience, spatial navigation, and better pickup experiences.',
-    image: '/src/assets/images/perspective_product_designer_1796205392554.jpg',
+    image: '/src/assets/images/perspective_product_designer_1796205392554.webp',
     imageAlt: 'Modern bright cafeteria framed by a glowing purple architectural doorway with clear spatial wayfinding',
     comparison: {
       identifiesProblem: 'Cognitive overload at the counter caused by illegible menus and chaotic pick-up zones.',
@@ -231,7 +231,7 @@ export const PERSPECTIVES: Perspective[] = [
     selectionTitle: 'Data Analyst reality selected',
     selectionDescription:
       'Inside this reality, you will uncover arrival patterns, demand skew, and preparation lead times to stay ahead of the crowd.',
-    image: '/src/assets/images/perspective_data_analyst_1796205390811.jpg',
+    image: '/src/assets/images/perspective_data_analyst_1796205390811.webp',
     imageAlt: 'Futuristic glowing cyan architectural doorway with holographic arrival wave graphs and demand curves',
     comparison: {
       identifiesProblem: 'A 10-minute kitchen lag behind predictable bell waves and 68% order concentration.',

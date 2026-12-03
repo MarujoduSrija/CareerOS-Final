@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +14,8 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
-import {AnimatePresence, motion} from 'motion/react';
+import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
+import {handleTabListKeyDown} from '../utils/a11y';
 import {
   buildTimelineSnapshot,
   computeScenarioDiff,
@@ -82,10 +83,13 @@ export function SystemsEngineerBranchingSimulation({
   onRetryLiveAi,
 }: SystemsEngineerBranchingSimulationProps) {
   const accent = ACCENT_STYLES.blue;
+  const shouldReduceMotion = useReducedMotion();
 
   const [activeStage, setActiveStage] =
     useState<SystemsSimulationStageId>('starting-reality');
   const [focusedDecisionDay, setFocusedDecisionDay] = useState<30 | 60 | 90>(30);
+  const forkTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const forkDayIds = ['30', '60', '90'] as const;
 
   const [selection, setSelection] = useState<SystemsBranchSelection>({
     day30: null,
@@ -251,9 +255,9 @@ export function SystemsEngineerBranchingSimulation({
   return (
     <motion.section
       aria-label="Systems Engineer interactive branching simulation"
-      initial={{opacity: 0, y: 12}}
+      initial={shouldReduceMotion ? false : {opacity: 0, y: 12}}
       animate={{opacity: 1, y: 0}}
-      transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+      transition={{duration: shouldReduceMotion ? 0 : 0.28, ease: [0.16, 1, 0.3, 1]}}
       className="mt-8 glass-surface rounded-2xl border border-blue-500/40 p-6 sm:p-8"
     >
       {/* Top Simulation Identity Header */}
@@ -362,7 +366,7 @@ export function SystemsEngineerBranchingSimulation({
                       ? 'text-blue-300'
                       : isCompleted
                         ? 'text-cyan-300'
-                        : 'text-slate-500'
+                        : 'text-slate-400'
                   }`}
                 >
                   {stage.index}
@@ -401,7 +405,7 @@ export function SystemsEngineerBranchingSimulation({
             type="button"
             onClick={() => handleRevisitDecisionPoint(30)}
             className={`transition-colors cursor-pointer ${
-              selection.day30 ? 'text-blue-300 hover:text-white' : 'text-slate-500 hover:text-slate-300'
+              selection.day30 ? 'text-blue-300 hover:text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             D30: {selection.day30 ? getDecisionOptionTitle(selection.day30) : 'Unselected'}
@@ -411,7 +415,7 @@ export function SystemsEngineerBranchingSimulation({
             type="button"
             onClick={() => handleRevisitDecisionPoint(60)}
             className={`transition-colors cursor-pointer ${
-              selection.day60 ? 'text-sky-300 hover:text-white' : 'text-slate-500 hover:text-slate-300'
+              selection.day60 ? 'text-sky-300 hover:text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             D60: {selection.day60 ? getDecisionOptionTitle(selection.day60) : 'Locked/Pending'}
@@ -421,7 +425,7 @@ export function SystemsEngineerBranchingSimulation({
             type="button"
             onClick={() => handleRevisitDecisionPoint(90)}
             className={`transition-colors cursor-pointer ${
-              selection.day90 ? 'text-cyan-300 hover:text-white' : 'text-slate-500 hover:text-slate-300'
+              selection.day90 ? 'text-cyan-300 hover:text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             D90: {selection.day90 ? getDecisionOptionTitle(selection.day90) : 'Locked/Pending'}
@@ -915,15 +919,34 @@ export function SystemsEngineerBranchingSimulation({
                   ] as const
                 ).map((node) => {
                   const isFocused = focusedDecisionDay === node.day;
+                  const dayKey = String(node.day) as (typeof forkDayIds)[number];
                   return (
                     <button
                       key={node.day}
+                      ref={(el) => {
+                        forkTabRefs.current[dayKey] = el;
+                      }}
+                      id={`fork-tab-${node.day}`}
                       type="button"
                       role="tab"
                       aria-selected={isFocused}
+                      aria-controls={`fork-panel-${node.day}`}
+                      tabIndex={isFocused && node.unlocked ? 0 : -1}
                       disabled={!node.unlocked}
                       onClick={() => setFocusedDecisionDay(node.day)}
-                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      onKeyDown={(e) =>
+                        handleTabListKeyDown(
+                          e,
+                          forkDayIds,
+                          String(focusedDecisionDay) as (typeof forkDayIds)[number],
+                          (nextDay) => setFocusedDecisionDay(Number(nextDay) as 30 | 60 | 90),
+                          forkTabRefs.current,
+                          (d) =>
+                            (d === '60' && !selection.day30) ||
+                            (d === '90' && (!selection.day30 || !selection.day60))
+                        )
+                      }
+                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         isFocused
                           ? 'border-blue-400/80 bg-blue-500/15'
                           : node.chosen
@@ -949,7 +972,12 @@ export function SystemsEngineerBranchingSimulation({
 
               {/* Active Decision Cards & Dynamic Consequence Panel */}
               {focusedDecisionDay === 30 && (
-                <div className="space-y-5">
+                <div
+                  role="tabpanel"
+                  id="fork-panel-30"
+                  aria-labelledby="fork-tab-30"
+                  className="space-y-5"
+                >
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     {DAY_30_OPTIONS.map((option) => {
                       const active = selection.day30 === option.id;
@@ -959,7 +987,7 @@ export function SystemsEngineerBranchingSimulation({
                           type="button"
                           aria-pressed={active}
                           onClick={() => handleSelectDay30(option.id)}
-                          className={`flex flex-col justify-between rounded-xl border p-5 text-left transition-all duration-200 cursor-pointer ${
+                          className={`flex flex-col justify-between rounded-xl border p-5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                             active
                               ? 'border-blue-400 bg-blue-500/15 ring-1 ring-blue-400/50'
                               : 'border-slate-800/90 bg-slate-950/65 hover:border-blue-500/50 hover:bg-slate-900/75'
@@ -1002,7 +1030,12 @@ export function SystemsEngineerBranchingSimulation({
               )}
 
               {focusedDecisionDay === 60 && (
-                <div className="space-y-5">
+                <div
+                  role="tabpanel"
+                  id="fork-panel-60"
+                  aria-labelledby="fork-tab-60"
+                  className="space-y-5"
+                >
                   {selection.day30 && (
                     <p className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs text-slate-300">
                       <span className="font-mono font-semibold text-blue-300">
@@ -1021,7 +1054,7 @@ export function SystemsEngineerBranchingSimulation({
                           type="button"
                           aria-pressed={active}
                           onClick={() => handleSelectDay60(option.id)}
-                          className={`flex flex-col justify-between rounded-xl border p-5 text-left transition-all duration-200 cursor-pointer ${
+                          className={`flex flex-col justify-between rounded-xl border p-5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                             active
                               ? 'border-blue-400 bg-blue-500/15 ring-1 ring-blue-400/50'
                               : 'border-slate-800/90 bg-slate-950/65 hover:border-blue-500/50 hover:bg-slate-900/75'
@@ -1064,7 +1097,12 @@ export function SystemsEngineerBranchingSimulation({
               )}
 
               {focusedDecisionDay === 90 && (
-                <div className="space-y-5">
+                <div
+                  role="tabpanel"
+                  id="fork-panel-90"
+                  aria-labelledby="fork-tab-90"
+                  className="space-y-5"
+                >
                   {selection.day30 && selection.day60 && (
                     <p className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs text-slate-300">
                       <span className="font-mono font-semibold text-cyan-300">
@@ -1086,7 +1124,7 @@ export function SystemsEngineerBranchingSimulation({
                           type="button"
                           aria-pressed={active}
                           onClick={() => handleSelectDay90(option.id)}
-                          className={`flex flex-col justify-between rounded-xl border p-5 text-left transition-all duration-200 cursor-pointer ${
+                          className={`flex flex-col justify-between rounded-xl border p-5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                             active
                               ? 'border-cyan-400 bg-blue-500/15 ring-1 ring-cyan-400/50'
                               : 'border-slate-800/90 bg-slate-950/65 hover:border-blue-500/50 hover:bg-slate-900/75'
@@ -1291,24 +1329,25 @@ export function SystemsEngineerBranchingSimulation({
                     {/* Side-by-Side Matrix */}
                     <div className="overflow-x-auto rounded-xl border border-slate-800/85 bg-slate-950/65 p-5">
                       <table className="w-full min-w-[640px] border-collapse text-left text-xs sm:text-sm">
+                        <caption className="sr-only">Side-by-side comparison of Systems Engineer Scenario A and Scenario B</caption>
                         <thead>
                           <tr className="border-b border-slate-800/80">
-                            <th className="w-40 py-3 pr-4 font-mono text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                            <th scope="col" className="w-40 py-3 pr-4 font-mono text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                               Comparison Axis
                             </th>
-                            <th className="px-4 py-3 font-display text-base font-bold text-blue-300">
+                            <th scope="col" className="px-4 py-3 font-display text-base font-bold text-blue-300">
                               {scenarioA.label}
                             </th>
-                            <th className="px-4 py-3 font-display text-base font-bold text-cyan-300">
+                            <th scope="col" className="px-4 py-3 font-display text-base font-bold text-cyan-300">
                               {scenarioB.label}
                             </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800/75">
                           <tr className="align-top">
-                            <td className="py-3.5 pr-4 font-mono text-xs text-slate-400">
+                            <th scope="row" className="py-3.5 pr-4 font-mono text-xs text-slate-400 text-left font-normal">
                               Day 30 / 60 / 90 Path
-                            </td>
+                            </th>
                             <td className="px-4 py-3.5 text-slate-200">
                               {scenarioA.outcomes.day30.title} → {scenarioA.outcomes.day60.title} → {scenarioA.outcomes.day90.title}
                             </td>
@@ -1317,9 +1356,9 @@ export function SystemsEngineerBranchingSimulation({
                             </td>
                           </tr>
                           <tr className="align-top">
-                            <td className="py-3.5 pr-4 font-mono text-xs text-slate-400">
+                            <th scope="row" className="py-3.5 pr-4 font-mono text-xs text-slate-400 text-left font-normal">
                               Simulated Skills (Hypothetical)
-                            </td>
+                            </th>
                             <td className="px-4 py-3.5 text-slate-200">
                               {scenarioA.simulatedSkillsDeveloped.slice(0, 6).join(' · ')}
                             </td>
@@ -1328,9 +1367,9 @@ export function SystemsEngineerBranchingSimulation({
                             </td>
                           </tr>
                           <tr className="align-top">
-                            <td className="py-3.5 pr-4 font-mono text-xs text-slate-400">
+                            <th scope="row" className="py-3.5 pr-4 font-mono text-xs text-slate-400 text-left font-normal">
                               Simulated Milestones
-                            </td>
+                            </th>
                             <td className="px-4 py-3.5 text-slate-200">
                               {scenarioA.outcomes.day90.simulatedProjectMilestone}
                             </td>
@@ -1339,9 +1378,9 @@ export function SystemsEngineerBranchingSimulation({
                             </td>
                           </tr>
                           <tr className="align-top">
-                            <td className="py-3.5 pr-4 font-mono text-xs text-slate-400">
+                            <th scope="row" className="py-3.5 pr-4 font-mono text-xs text-slate-400 text-left font-normal">
                               Primary Trade-off
-                            </td>
+                            </th>
                             <td className="px-4 py-3.5 text-slate-300">
                               {scenarioA.primaryTradeoffSummary}
                             </td>
@@ -1619,7 +1658,7 @@ export function SystemsEngineerBranchingSimulation({
                               key={idx}
                               className="flex items-start gap-2 text-xs leading-relaxed text-slate-300"
                             >
-                              <span className="font-mono text-slate-500 tabular-nums">
+                              <span className="font-mono text-slate-400 tabular-nums">
                                 0{idx + 1}.
                               </span>
                               <span>{act}</span>

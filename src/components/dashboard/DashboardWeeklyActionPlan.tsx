@@ -202,12 +202,12 @@ export function DashboardWeeklyActionPlan({
                 role="checkbox"
                 aria-checked={checked}
                 onClick={() => onToggleWeeklyTask(task.id)}
-                className="flex items-start gap-3 text-left cursor-pointer"
+                className="flex items-start gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
               >
                 {checked ? (
                   <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
                 ) : (
-                  <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                  <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
@@ -233,7 +233,7 @@ export function DashboardWeeklyActionPlan({
                 <button
                   type="button"
                   onClick={() => onJumpToSection(task.linkedSectionId)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-semibold text-cyan-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
                 >
                   <span>Open Module</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -259,7 +259,7 @@ export function DashboardWeeklyActionPlan({
               `Help me prioritize my ${profile.weeklyHours}/week plan for ${roleTitle} across these 4 weekly tasks: ${weeklyTasks.map((t) => t.title).join('; ')}.`
             )
           }
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-300 hover:text-white cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-blue-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Ask Mentor to Calibrate This Week</span>

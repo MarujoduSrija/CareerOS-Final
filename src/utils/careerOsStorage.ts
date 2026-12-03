@@ -236,11 +236,17 @@ export function loadCareerOsWorkspace(): PersistedCareerOsWorkspace {
   }
 }
 
-export function saveCareerOsWorkspace(state: PersistedCareerOsWorkspace): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+export function saveCareerOsWorkspace(state: PersistedCareerOsWorkspace): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    if (window.localStorage.getItem(STORAGE_KEY) === serialized) {
+      return false;
+    }
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    return true;
   } catch {
     // Ignore storage quota / privacy mode write errors gracefully
+    return false;
   }
 }
